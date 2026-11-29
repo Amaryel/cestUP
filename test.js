@@ -26,7 +26,7 @@ eq('cobertura leite', d.covOf.p_leite, 10);
 eq('cobertura café', d.covOf.p_cafe, 10);
 eq('cobertura macarrão', d.covOf.p_macarrao, 14);
 eq('sem parcelas atrasadas', E.lateSummary(st, '2026-11-11'), { count: 0, sum: 0 });
-eq('alerta (10 >= 4+3)', E.alerts(st, d), { urgent: null, near: null, late: null });
+eq('alerta (10 >= 4+3)', E.alerts(st, d), { urgent: null, near: null, late: null, soon: null });
 
 // custo
 eq('custo unitário açúcar (last)', E.unitCost(st, 'p_acucar'), 5);
@@ -664,6 +664,22 @@ eq('migração idempotente', JSON.stringify(E.migrate(JSON.parse(JSON.stringify(
   const base = { qty: 1, date: '2026-11-29', price: 100, customerId: 'cx', items, term: 'avista', entrada: 0 };
   const sem = E.makeSale(w, base), com = E.makeSale(w, Object.assign({ allowShort: true }, base));
   eq('sem confirmar, estoque curto bloqueia; confirmando, vende', [sem.errors.length > 0 && sem.errors.every(m => m.indexOf('Estoque insuficiente') === 0), (com.errors || []).length], [true, 0]);
+}
+
+{ // vencimentos próximos e mensagem de cobrança
+  const w = E.migrate(JSON.parse(JSON.stringify(E.newState()))); w.sales = []; w.settings.notifyDays = 2;
+  w.customers.push({ id: 'c1', name: 'Maria Souza', phone: '', address: '', note: '', mods: {} });
+  const mk = (id, due) => ({ id, label: id, amount: 100, due, status: 'Aberta', kind: 'parcela', paid: 0, payments: [] });
+  const sale = { id: 's1', number: 1, date: '2026-11-20', customerId: 'c1', qty: 1, price: 200, items: {}, mods: [], parcels: [mk('p1', '2026-12-01'), mk('p2', '2026-12-10'), mk('p3', '2026-11-25')] };
+  w.sales.push(sale);
+  const soon = E.dueSoon(w, '2026-11-29', 2), al = E.alerts(w, E.derive(w), '2026-11-29');
+  eq('vence em até 2 dias (só p1); atrasada e distante ficam fora', [soon.map(r => r.parcel.id), al.soon && al.soon.count], [['p1'], 1]);
+  w.settings.pixKey = 'chave-x';
+  const tx = E.chargeText(w, soon[0], '2026-11-29');
+  eq('mensagem de cobrança', tx, 'Olá, Maria! Lembrando que o vencimento da parcela referente à feira do dia 20/11 está vencendo dia 01/12. Para pagar, chave Pix: chave-x');
+  w.settings.pixKey = '';
+  eq('sem chave Pix a frase do Pix sai', /Pix/.test(E.chargeText(w, soon[0], '2026-11-29')), false);
+  w.settings.notifyDays = 0; eq('0 dias desliga o aviso', E.alerts(w, E.derive(w), '2026-11-29').soon, null);
 }
 
 }

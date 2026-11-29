@@ -1,6 +1,6 @@
 /* Service worker do FeiraUP: guarda o app no aparelho para abrir sem internet.
    Só trata arquivos do próprio app; chamadas ao Supabase passam direto (a sincronização é feita pelo app). */
-var BUILD = 'f60328f976';
+var BUILD = '3220018721';
 var CACHE = 'controle-cestas-' + BUILD;
 var SHELL = ['./', './index.html', './manifest.webmanifest', './icons/icon-192.png', './icons/icon-512.png',
   './icons/icon-maskable-512.png', './icons/apple-touch-icon.png', './icons/favicon.svg', './icons/favicon-32.png'];
@@ -29,5 +29,14 @@ self.addEventListener('fetch', function (e) {
       if (hit) { e.waitUntil(net); return hit; }
       return net.then(function (res) { return res || new Response('Sem conexão e este arquivo ainda não foi guardado.', { status: 503, headers: { 'Content-Type': 'text/plain; charset=utf-8' } }); });
     });
+  }));
+});
+
+// toque na notificação: abre (ou volta para) o app
+self.addEventListener('notificationclick', function (e) {
+  e.notification.close();
+  e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(function (list) {
+    for (var i = 0; i < list.length; i++) { if ('focus' in list[i]) return list[i].focus(); }
+    return self.clients.openWindow('./');
   }));
 });

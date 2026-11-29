@@ -47,7 +47,8 @@
   }
 
   /* ---------- padrões ---------- */
-  var DEFAULT_SETTINGS = { price: 340, term: '30-60', target: 10, minCover: 4, costMode: 'last', riceKg: 12 };
+  var DEFAULT_SETTINGS = { price: 340, term: '30-60', target: 10, minCover: 4, costMode: 'last', riceKg: 12, notifyDays: 2, pixKey: '', chargeMsg: '' };
+  var DEFAULT_CHARGE_MSG = 'Olá, {nome}! Lembrando que o vencimento da parcela referente à feira do dia {feira} {situacao} dia {vencimento}. Para pagar, chave Pix: {pix}';
   var TERMS = ['30-60', 'avista', '30', 'fiado'];
   var CATS = ['Alimentos', 'Limpeza e higiene', 'Embalagens'];
   var EXPENSE_CATS = ['Combustível', 'Embalagens e sacolas', 'Caixotes e caixas', 'Frete e transporte', 'Alimentação', 'Manutenção', 'Taxas e tarifas', 'Itens extras', 'Outros'];
@@ -110,6 +111,8 @@
     });
     if (TERMS.indexOf(o.term) < 0) o.term = DEFAULT_SETTINGS.term;
     if (o.costMode !== 'avg' && o.costMode !== 'last') o.costMode = 'last';
+    var nd = Math.round(Number(o.notifyDays)); o.notifyDays = isFinite(nd) && nd >= 0 && nd <= 30 ? nd : DEFAULT_SETTINGS.notifyDays;
+    o.pixKey = String(o.pixKey || '').trim().slice(0, 120); o.chargeMsg = String(o.chargeMsg || '').slice(0, 1000);
     var gq = {}; if (o.groupQty && typeof o.groupQty === 'object') Object.keys(GROUPS).forEach(function (k) { var n = Number(o.groupQty[k]); if (k !== 'arroz' && isFinite(n) && n > 0) gq[k] = n; });
     o.groupQty = gq;
     return o;
@@ -604,6 +607,24 @@
       if (isOverdue(r.parcel, hoje)) late += a;
     });
     return { open: round2(open), late: round2(late), count: count };
+  }
+
+  /* parcelas em aberto que vencem de hoje até hoje + dias (ainda não atrasadas) */
+  function dueSoon(state, hoje, days) {
+    hoje = hoje || today(); var lim = addDays(hoje, Math.max(0, num(days)));
+    return allParcels(state).filter(function (r) { return isOpen(r.parcel) && r.parcel.due >= hoje && r.parcel.due <= lim; })
+      .sort(function (a, b) { return a.parcel.due < b.parcel.due ? -1 : a.parcel.due > b.parcel.due ? 1 : 0; });
+  }
+  /* mensagem de cobrança de uma parcela; {nome} {feira} {vencimento} {valor} {situacao} {pix} */
+  function chargeText(state, row, hoje) {
+    hoje = hoje || today();
+    var c = byId(state.customers, row.customerId || row.sale.customerId), set = state.settings, pix = set.pixKey || '';
+    var tpl = set.chargeMsg && set.chargeMsg.trim() ? set.chargeMsg : DEFAULT_CHARGE_MSG;
+    if (!pix) tpl = tpl.replace(/[^.!?\n]*\{pix\}[^.!?\n]*[.!?]?/g, '');
+    var first = c && c.name ? String(c.name).trim().split(/\s+/)[0] : '';
+    return tpl.replace(/\{nome\}/g, first).replace(/\{feira\}/g, fdate(row.sale.date).slice(0, 5)).replace(/\{vencimento\}/g, fdate(row.parcel.due).slice(0, 5))
+      .replace(/\{valor\}/g, money(aberto(row.parcel))).replace(/\{pix\}/g, pix).replace(/\{situacao\}/g, row.parcel.due < hoje ? 'venceu' : 'está vencendo')
+      .replace(/[ \t]+\n/g, '\n').replace(/ {2,}/g, ' ').trim();
   }
 
   function lateSummary(state, hoje) {
@@ -1229,7 +1250,7 @@
 
   function alerts(state, d, hoje) {
     d = d || derive(state);
-    var out = { urgent: null, near: null, late: null };
+    var out = { urgent: null, near: null, late: null, soon: null };
     var min = num(state.settings.minCover);
     var st = d.groups.length ? statusOf(d.total, state.settings) : 'ok';
     if (st === 'urgent') {
@@ -1237,6 +1258,8 @@
     } else if (st === 'near') out.near = { total: d.total, min: min };
     var l = lateSummary(state, hoje);
     if (l.count > 0) out.late = l;
+    var nd = num(state.settings.notifyDays);
+    if (nd > 0) { var so = dueSoon(state, hoje, nd); if (so.length) out.soon = { count: so.length, sum: round2(so.reduce(function (a, r) { return a + aberto(r.parcel); }, 0)), days: nd, first: so[0].parcel.due }; }
     return out;
   }
 
@@ -1572,7 +1595,7 @@
     receiveParcel: receiveParcel, billPaid: billPaid, billOpen: billOpen, billIsOpen: billIsOpen, payBill: payBill, payBillSplit: payBillSplit, undoBill: undoBill, billStatus: billStatus, payablesSummary: payablesSummary, cashflow: cashflow, ownerCapital: ownerCapital, expensesSummary: expensesSummary, EXPENSE_CATS: EXPENSE_CATS, purchaseTotal: purchaseTotal, shoppingPlan: shoppingPlan, paysOf: paysOf, splitPay: splitPay, methodName: methodName, METHODS: METHODS, undoParcel: undoParcel, parcelStatus: parcelStatus, buildParcels: buildParcels,
     isRice: isRice, GROUPS: GROUPS, groupMembers: groupMembers, groupReq: groupReq, groupKeys: groupKeys, groupTotal: groupTotal, groupUnit: groupUnit, detectGroup: detectGroup, setGroupMode: setGroupMode, buildSaleItems: buildSaleItems, diffMods: diffMods, checkSale: checkSale, makeSale: makeSale,
     saleTotal: saleTotal, saleProfit: saleProfit, cash: cash, monthlyFlow: monthlyFlow, nextParcels: nextParcels,
-    receiptPdf: receiptPdf, listPdf: listPdf, receiptTitle: receiptTitle, receiptLabel: receiptLabel, receiptRows: receiptRows, parseDoc: parseDoc, editSale: editSale, changeSaleItems: changeSaleItems, investmentReturn: investmentReturn, saveCount: saveCount, saleCounted: saleCounted, baselines: baselines, STANDARD: STANDARD, planStandard: planStandard, applyStandard: applyStandard, replanOpen: replanOpen, saleReceipt: saleReceipt, baixaReceipt: baixaReceipt, receiptText: receiptText, parcelLabels: parcelLabels,
+    receiptPdf: receiptPdf, listPdf: listPdf, receiptTitle: receiptTitle, receiptLabel: receiptLabel, receiptRows: receiptRows, parseDoc: parseDoc, editSale: editSale, changeSaleItems: changeSaleItems, investmentReturn: investmentReturn, dueSoon: dueSoon, chargeText: chargeText, DEFAULT_CHARGE_MSG: DEFAULT_CHARGE_MSG, saveCount: saveCount, saleCounted: saleCounted, baselines: baselines, STANDARD: STANDARD, planStandard: planStandard, applyStandard: applyStandard, replanOpen: replanOpen, saleReceipt: saleReceipt, baixaReceipt: baixaReceipt, receiptText: receiptText, parcelLabels: parcelLabels,
     alerts: alerts, canDeleteCustomer: canDeleteCustomer, productUsed: productUsed, supplierUsed: supplierUsed
   };
 

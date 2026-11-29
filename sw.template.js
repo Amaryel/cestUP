@@ -31,3 +31,12 @@ self.addEventListener('fetch', function (e) {
     });
   }));
 });
+
+// toque na notificação: abre (ou volta para) o app
+self.addEventListener('notificationclick', function (e) {
+  e.notification.close();
+  e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(function (list) {
+    for (var i = 0; i < list.length; i++) { if ('focus' in list[i]) return list[i].focus(); }
+    return self.clients.openWindow('./');
+  }));
+});

@@ -295,6 +295,7 @@
     }
     var psum = E.payablesSummary(S, E.today());
     if (psum.lateCount) h += ban('bad', '<b>' + psum.lateCount + ' ' + plural(psum.lateCount, 'conta vencida', 'contas vencidas') + ' a pagar</b> somando ' + E.money(psum.late) + '.', 'Ver contas', 'contas');
+    if (a.soon) h += ban('info', '<b>' + a.soon.count + ' ' + plural(a.soon.count, 'parcela vence', 'parcelas vencem') + (a.soon.days > 0 ? ' em até ' + a.soon.days + ' ' + plural(a.soon.days, 'dia', 'dias') : '') + '</b> somando ' + E.money(a.soon.sum) + '.', 'Ver parcelas', 'painel');
     if (a.late) h += ban('warn', '<b>' + a.late.count + ' ' + plural(a.late.count, 'parcela atrasada', 'parcelas atrasadas') + '</b> somando ' + E.money(a.late.sum) + '.', 'Ver clientes', 'clientes');
     return h;
   }
@@ -420,6 +421,12 @@
       '<div class="actions"><button class="btn small" data-act="go" data-tab="contas">Ver e pagar contas</button></div></section>';
     return h;
   }
+  /* cobrança pelo WhatsApp com a mensagem padrão (ou copia o texto se o cliente não tem telefone) */
+  function chargeBtn(sale, parcel) {
+    var row = { customerId: sale.customerId, sale: sale, parcel: parcel }, c = E.byId(S.customers, sale.customerId), text = E.chargeText(S, row, E.today());
+    if (c && c.phone) return '<a class="btn small ghost" data-act="charge-wa" target="_blank" rel="noopener" href="' + waLink(c.phone, text) + '">Cobrar</a>';
+    return '<button type="button" class="btn small ghost" data-act="charge-copy" data-sale="' + sale.id + '" data-parcel="' + parcel.id + '">Copiar cobrança</button>';
+  }
   function dashReceberHTML(db) {
     var r = db.receivable, later = Math.max(0, r.open - r.late - r.next30);
     var pc = function (v) { return r.open > 0 ? v / r.open * 100 : 0; };
@@ -511,7 +518,7 @@
       var st = E.parcelStatus(r.parcel).map(function (s) { return badge(s.cls, s.text); }).join(' ');
       return '<div class="item"><div class="head"><b>' + esc(custName(r.customerId)) + '</b><b>' + E.money(E.aberto(r.parcel)) + '</b></div>' +
         '<div class="parcel" style="border-top:0;padding-bottom:0"><div class="info"><small>Vence em ' + E.fdate(r.parcel.due) + '</small> ' + st + '</div>' +
-        '<button class="btn small" data-act="recv-parcel" data-sale="' + r.sale.id + '" data-parcel="' + r.parcel.id + '">Receber</button></div></div>';
+        '<span class="btns">' + chargeBtn(r.sale, r.parcel) + '<button class="btn small" data-act="recv-parcel" data-sale="' + r.sale.id + '" data-parcel="' + r.parcel.id + '">Receber</button></span></div></div>';
     }).join('') + '</div>';
     h += '</section>';
 
@@ -982,7 +989,7 @@
       var st = E.parcelStatus(p).map(function (x) { return badge(x.cls, x.text); }).join(' ');
       var open = E.isOpen(p), r = E.recebido(p);
       return '<div class="parcel"><div class="info"><b>' + E.money(p.amount) + '</b> <small>' + esc(lab[p.id] || '') + (p.kind === 'entrada' || p.kind === 'avista' ? '' : ' · vence ' + E.fdate(p.due)) + '</small><br>' + st + (open && r > 0.004 ? ' <small>recebido ' + E.money(r) + '</small>' : '') + '</div>' +
-        '<div class="btns">' + (open ? '<button class="btn small" data-act="recv-parcel" data-sale="' + s.id + '" data-parcel="' + p.id + '">Receber</button>' : '') +
+        '<div class="btns">' + (open ? '<button class="btn small" data-act="recv-parcel" data-sale="' + s.id + '" data-parcel="' + p.id + '">Receber</button>' + (p.kind === 'entrada' || p.kind === 'avista' ? '' : chargeBtn(s, p)) : '') +
         (r > 0.004 ? '<button class="btn small ghost" data-act="undo-parcel" data-sale="' + s.id + '" data-parcel="' + p.id + '">Desfazer</button>' : '') + '</div>' +
         dueEditHTML(s, p, open) + payLinesHTML(s, p) + '</div>';
     }).join('') + '</div></section>';
@@ -2345,6 +2352,11 @@
       (E.groupKeys(S).filter(function (k) { return k !== 'arroz'; }).length ? '<div class="row">' + E.groupKeys(S).filter(function (k) { return k !== 'arroz'; }).map(function (k) {
         return '<div class="field"><label for="st-g-' + k + '">' + E.GROUPS[k] + ' por cesta (' + E.groupUnit(S, k) + ')</label><input id="st-g-' + k + '" type="text" inputmode="decimal" value="' + fin(E.groupTotal(S, k)) + '"></div>';
       }).join('') + '</div><small>Total por cesta somando as marcas do grupo: as marcas se alternam, não se somam.</small>' : '') +
+      '<h3 style="margin:14px 0 8px">Cobrança e avisos</h3>' +
+      '<div class="row"><div class="field"><label for="st-pix">Chave Pix (vai na mensagem de cobrança)</label><input id="st-pix" type="text" autocomplete="off" value="' + esc(st.pixKey || '') + '"></div>' +
+      '<div class="field"><label for="st-notify">Avisar vencimentos com antecedência (dias)</label><input id="st-notify" type="text" inputmode="numeric" value="' + fin(st.notifyDays) + '"><small>0 desliga os avisos.</small></div></div>' +
+      '<div class="field"><label for="st-msg">Mensagem de cobrança</label><textarea id="st-msg" rows="4" spellcheck="true">' + esc(st.chargeMsg && st.chargeMsg.trim() ? st.chargeMsg : E.DEFAULT_CHARGE_MSG) + '</textarea><small>Use {nome}, {feira} (data da feira), {vencimento}, {valor}, {situacao} (está vencendo / venceu) e {pix}.</small></div>' +
+      '<div class="actions" style="margin:0 0 6px"><button type="button" class="btn ghost" data-act="notif-enable">' + notifLabel() + '</button></div><small>' + notifHelp() + '</small>' +
       '<h3 style="margin:14px 0 8px">Custos</h3><div class="field"><label for="st-cost">Custo unitário</label><select id="st-cost"><option value="last"' + (st.costMode === 'last' ? ' selected' : '') + '>Última compra</option><option value="avg"' + (st.costMode === 'avg' ? ' selected' : '') + '>Média de todas as compras</option></select></div>' +
       '<div id="setMsg">' + msgHTML('set') + '</div><div class="actions"><button type="submit" class="btn">Salvar configurações</button></div></form></section>' + stdCardHTML();
 
@@ -2382,6 +2394,34 @@
     else { var np = Object.assign({ id: E.uid() }, data); if (pd.group) np.group = pd.group; S.products.push(np); }
     setMsg('prod', null); ui.prod = null; toast('Produto salvo.'); commit();
   }
+  /* avisos de vencimento: o aparelho mostra uma notificação quando o app é aberto (uma vez por dia) */
+  var NOTIF_DAY = 'feiraup:notif:day';
+  function notifSupported() { return typeof Notification !== 'undefined'; }
+  function notifLabel() { return !notifSupported() ? 'Avisos indisponíveis neste navegador' : Notification.permission === 'granted' ? 'Avisos ativados neste aparelho' : Notification.permission === 'denied' ? 'Avisos bloqueados no navegador' : 'Ativar avisos neste aparelho'; }
+  function notifHelp() { return 'O aviso aparece quando você abre o app, uma vez por dia, se houver parcela vencendo nos próximos dias. No iPhone, instale o app na Tela de Início para receber avisos.'; }
+  function enableNotifications() {
+    if (!notifSupported()) { toast('Este navegador não permite avisos.'); return; }
+    if (Notification.permission === 'denied') { toast('Os avisos estão bloqueados. Libere nas configurações do navegador ou do iPhone.'); return; }
+    Notification.requestPermission().then(function (r) {
+      if (r === 'granted') { try { localStorage.removeItem(NOTIF_DAY); } catch (e) { /* ignore */ } toast('Avisos ativados.'); checkDueNotify(true); } else toast('Avisos não liberados.');
+      render();
+    });
+  }
+  function checkDueNotify(force) {
+    try {
+      if (!notifSupported() || Notification.permission !== 'granted' || !(S.settings.notifyDays > 0)) return;
+      var hoje = E.today(); if (!force && localStorage.getItem(NOTIF_DAY) === hoje) return;
+      var so = E.dueSoon(S, hoje, S.settings.notifyDays); if (!so.length) return;
+      localStorage.setItem(NOTIF_DAY, hoje);
+      var sum = so.reduce(function (a, r) { return a + E.aberto(r.parcel); }, 0), first = so[0];
+      var when = first.parcel.due === hoje ? 'hoje' : (E.daysBetween(hoje, first.parcel.due) === 1 ? 'amanhã' : 'em ' + E.daysBetween(hoje, first.parcel.due) + ' dias');
+      var body = so.length === 1 ? (custName(first.customerId) + ' · ' + E.money(E.aberto(first.parcel)) + ' vence ' + when) : (so.length + ' parcelas somando ' + E.money(sum) + '. A primeira vence ' + when + ' (' + custName(first.customerId) + ').');
+      var title = 'FeiraUP: ' + plural(so.length, 'parcela vencendo', 'parcelas vencendo');
+      var opts = { body: body, tag: 'feiraup-vencimentos', icon: 'icons/icon-192.png' };
+      if (navigator.serviceWorker && navigator.serviceWorker.getRegistration) navigator.serviceWorker.getRegistration().then(function (reg) { if (reg && reg.showNotification) reg.showNotification(title, opts); else new Notification(title, opts); }).catch(function () { new Notification(title, opts); });
+      else new Notification(title, opts);
+    } catch (e) { /* aviso é best-effort */ }
+  }
   function submitSettings() {
     function v(id) { return E.parseNum($('#' + id).value); }
     var price = v('st-price'), target = v('st-target'), min = v('st-min'), rice = v('st-rice'), errs = [];
@@ -2396,7 +2436,9 @@
       if (isNaN(n) || n <= 0) errs.push('Quantidade de ' + E.GROUPS[k].toLowerCase() + ' por cesta deve ser maior que zero.'); else gq[k] = n;
     });
     if (errs.length) { setMsg('set', 'bad', errs); $('#setMsg').innerHTML = msgHTML('set'); return; }
-    S.settings = Object.assign({}, S.settings, { groupQty: gq, price: E.round2(price), term: $('#st-term').value, target: target, minCover: min, costMode: $('#st-cost').value, riceKg: rice });
+    var nd = E.parseNum($('#st-notify').value); if (isNaN(nd) || nd < 0 || nd > 30) { setMsg('set', 'bad', 'Dias de antecedência: use de 0 a 30.'); $('#setMsg').innerHTML = msgHTML('set'); return; }
+    var msgT = $('#st-msg').value.trim();
+    S.settings = Object.assign({}, S.settings, { pixKey: $('#st-pix').value.trim(), notifyDays: Math.round(nd), chargeMsg: msgT === E.DEFAULT_CHARGE_MSG ? '' : msgT, groupQty: gq, price: E.round2(price), term: $('#st-term').value, target: target, minCover: min, costMode: $('#st-cost').value, riceKg: rice });
     ui.planT = null; setMsg('set', 'ok', 'Configurações salvas.'); toast('Configurações salvas.'); commit();
   }
 
@@ -2736,6 +2778,8 @@
     if (act === 'edit-sup') { var s = E.byId(S.suppliers, b.dataset.id); ui.sup = { id: s.id, name: s.name, address: s.address, phone: s.phone, doc: s.doc }; render(); return $('#supForm').scrollIntoView(); }
     if (act === 'cancel-sup') { ui.sup = null; return render(); }
     if (act === 'new-prod') { ui.prod = newProdDraft(); go('cadastros', 'prod'); var pn = $('#p-name'); if (pn) { pn.scrollIntoView({ block: 'center' }); pn.focus(); } return; }
+    if (act === 'charge-copy') { var cs = E.byId(S.sales, b.dataset.sale), cp = cs && cs.parcels.filter(function (x) { return x.id === b.dataset.parcel; })[0]; if (cp) copyText(E.chargeText(S, { customerId: cs.customerId, sale: cs, parcel: cp }, E.today())); return; }
+    if (act === 'notif-enable') { return enableNotifications(); }
     if (act === 'sale-short') { ui.sale.allowShort = true; ui.sale.shortOffer = false; return submitSale(); }
     if (act === 'set-optional') { var op = prod(b.dataset.id); if (!op) return; op.optional = true; toast(op.name + ' agora é opcional e não limita mais a feira.'); return commit(); }
     if (act === 'toggle-active') { var tp = prod(b.dataset.id); if (!tp) return; if (tp.inactive) delete tp.inactive; else tp.inactive = true; toast(tp.inactive ? tp.name + ' inativado. Sai das listas, o histórico fica.' : tp.name + ' reativado.'); return commit(); }
@@ -2876,7 +2920,8 @@
   document.addEventListener('focusout', function () { setTimeout(function () { var a = document.activeElement; if (!a || !/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)) document.body.classList.remove('kb'); }, 50); });
   document.addEventListener('keydown', function (e) { if (e.key === 'Escape') { if (ui.rcpt) closeReceipt(); else if (ui.payDlg) closePay(); } });
   window.addEventListener('pagehide', flush);
-  document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'hidden') flush(); });
+  document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'hidden') flush(); else checkDueNotify(false); });
+  setTimeout(function () { checkDueNotify(false); }, 2500);
 
   S = load();
   if (window.Sync) window.Sync.init({ getState: function () { return S; }, applyRemote: applyRemote, hadSavedData: hadSaved, onChange: refreshSyncUI });
