@@ -746,3 +746,9 @@ label.cf-row > span { flex: 1; }
 
 .cf-row > b { white-space: nowrap; }
 .card .big:not(.btn) { font-size: 2.2rem; font-weight: 750; line-height: 1.15; margin: 4px 0; }
+
+.rc-cust { padding: 0; overflow: hidden; }
+.rc-head { display: block; width: 100%; text-align: left; background: none; border: 0; padding: 12px 14px; color: inherit; font: inherit; cursor: pointer; }
+.rc-head:focus-visible { outline: 2px solid var(--brand); outline-offset: -2px; }
+.rc-cust > .prows, .rc-cust > .actions, .rc-cust > small { margin: 0 14px 12px; }
+.rc-cust > .actions { display: flex; flex-wrap: wrap; gap: 8px; }

@@ -627,6 +627,17 @@
       .replace(/[ \t]+\n/g, '\n').replace(/ {2,}/g, ' ').trim();
   }
 
+  /* mensagem única com todas as parcelas em aberto (ou só as atrasadas) de um cliente */
+  function chargeAllText(state, customerId, rows, hoje) {
+    hoje = hoje || today();
+    var c = byId(state.customers, customerId), first = c && c.name ? String(c.name).trim().split(/\s+/)[0] : '', pix = state.settings.pixKey || '', tot = 0;
+    var lines = rows.map(function (r) {
+      var v = aberto(r.parcel); tot += v;
+      return '• Feira de ' + fdate(r.sale.date).slice(0, 5) + ': ' + money(v) + ', ' + (r.parcel.due < hoje ? 'venceu' : 'vence') + ' dia ' + fdate(r.parcel.due).slice(0, 5);
+    });
+    return 'Olá, ' + first + '! Passando para lembrar das parcelas em aberto:\n' + lines.join('\n') + '\nTotal: ' + money(tot) + '.' + (pix ? '\nPara pagar, chave Pix: ' + pix : '');
+  }
+
   function lateSummary(state, hoje) {
     var count = 0, sum = 0;
     allParcels(state).forEach(function (r) {
@@ -1595,7 +1606,7 @@
     receiveParcel: receiveParcel, billPaid: billPaid, billOpen: billOpen, billIsOpen: billIsOpen, payBill: payBill, payBillSplit: payBillSplit, undoBill: undoBill, billStatus: billStatus, payablesSummary: payablesSummary, cashflow: cashflow, ownerCapital: ownerCapital, expensesSummary: expensesSummary, EXPENSE_CATS: EXPENSE_CATS, purchaseTotal: purchaseTotal, shoppingPlan: shoppingPlan, paysOf: paysOf, splitPay: splitPay, methodName: methodName, METHODS: METHODS, undoParcel: undoParcel, parcelStatus: parcelStatus, buildParcels: buildParcels,
     isRice: isRice, GROUPS: GROUPS, groupMembers: groupMembers, groupReq: groupReq, groupKeys: groupKeys, groupTotal: groupTotal, groupUnit: groupUnit, detectGroup: detectGroup, setGroupMode: setGroupMode, buildSaleItems: buildSaleItems, diffMods: diffMods, checkSale: checkSale, makeSale: makeSale,
     saleTotal: saleTotal, saleProfit: saleProfit, cash: cash, monthlyFlow: monthlyFlow, nextParcels: nextParcels,
-    receiptPdf: receiptPdf, listPdf: listPdf, receiptTitle: receiptTitle, receiptLabel: receiptLabel, receiptRows: receiptRows, parseDoc: parseDoc, editSale: editSale, changeSaleItems: changeSaleItems, investmentReturn: investmentReturn, dueSoon: dueSoon, chargeText: chargeText, DEFAULT_CHARGE_MSG: DEFAULT_CHARGE_MSG, saveCount: saveCount, saleCounted: saleCounted, baselines: baselines, STANDARD: STANDARD, planStandard: planStandard, applyStandard: applyStandard, replanOpen: replanOpen, saleReceipt: saleReceipt, baixaReceipt: baixaReceipt, receiptText: receiptText, parcelLabels: parcelLabels,
+    receiptPdf: receiptPdf, listPdf: listPdf, receiptTitle: receiptTitle, receiptLabel: receiptLabel, receiptRows: receiptRows, parseDoc: parseDoc, editSale: editSale, changeSaleItems: changeSaleItems, investmentReturn: investmentReturn, dueSoon: dueSoon, chargeAllText: chargeAllText, chargeText: chargeText, DEFAULT_CHARGE_MSG: DEFAULT_CHARGE_MSG, saveCount: saveCount, saleCounted: saleCounted, baselines: baselines, STANDARD: STANDARD, planStandard: planStandard, applyStandard: applyStandard, replanOpen: replanOpen, saleReceipt: saleReceipt, baixaReceipt: baixaReceipt, receiptText: receiptText, parcelLabels: parcelLabels,
     alerts: alerts, canDeleteCustomer: canDeleteCustomer, productUsed: productUsed, supplierUsed: supplierUsed
   };
 

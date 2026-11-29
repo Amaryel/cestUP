@@ -173,7 +173,7 @@
   var NAV_SUBS = {
     vendas: [['nova', 'Nova venda'], ['feitas', 'Vendas feitas'], ['cestas', 'Cestas vendidas']],
     compras: [['merc', 'Mercadoria'], ['desp', 'Despesa']],
-    contas: [['caixa', 'Caixa'], ['lucro', 'Investimento'], ['pagar', 'A pagar'], ['desp', 'Despesas'], ['plano', 'Plano']],
+    contas: [['caixa', 'Caixa'], ['receber', 'A receber'], ['lucro', 'Investimento'], ['pagar', 'A pagar'], ['desp', 'Despesas'], ['plano', 'Plano']],
     estoque: [['pos', 'Posição'], ['conf', 'Conferência'], ['repor', 'Reposição'], ['ajuste', 'Ajustes']],
     cadastros: [['cli', 'Clientes'], ['prod', 'Produtos'], ['forn', 'Fornecedores']],
     config: [['empresa', 'Dados da empresa'], ['padroes', 'Padrões do negócio'], ['aparencia', 'Aparência'], ['conta', 'Conta e nuvem'], ['dados', 'Dados e backup'], ['sobre', 'Sobre']]
@@ -426,6 +426,71 @@
     var row = { customerId: sale.customerId, sale: sale, parcel: parcel }, c = E.byId(S.customers, sale.customerId), text = E.chargeText(S, row, E.today());
     if (c && c.phone) return '<a class="btn small ghost" data-act="charge-wa" target="_blank" rel="noopener" href="' + waLink(c.phone, text) + '">Cobrar</a>';
     return '<button type="button" class="btn small ghost" data-act="charge-copy" data-sale="' + sale.id + '" data-parcel="' + parcel.id + '">Copiar cobrança</button>';
+  }
+  /* ---------- CENTRAL DE COBRANÇA (Contas › A receber) ---------- */
+  function rcState() { return ui.rc || (ui.rc = { f: 'todas', q: '', open: {} }); }
+  function rcWindow() { return S.settings.notifyDays > 0 ? S.settings.notifyDays : 7; }
+  /* parcelas em aberto agrupadas por cliente, já filtradas */
+  function rcData() {
+    var st = rcState(), hoje = E.today(), win = rcWindow(), lim = E.addDays(hoje, win), q = E.normText(st.q || ''), map = {}, all = { open: 0, late: 0, lateN: 0, soon: 0, soonN: 0, later: 0, laterN: 0, aging: [0, 0, 0, 0] };
+    E.allParcels(S).forEach(function (r) {
+      if (!E.isOpen(r.parcel)) return;
+      var v = E.aberto(r.parcel), due = r.parcel.due, late = due < hoje, soon = !late && due <= lim;
+      all.open += v;
+      if (late) { all.late += v; all.lateN++; var dd = E.daysBetween(due, hoje); all.aging[dd <= 30 ? 0 : dd <= 60 ? 1 : dd <= 90 ? 2 : 3] += v; }
+      else if (soon) { all.soon += v; all.soonN++; } else { all.later += v; all.laterN++; }
+      var okF = st.f === 'todas' || (st.f === 'atrasadas' && late) || (st.f === 'breve' && soon) || (st.f === 'avencer' && !late && !soon);
+      if (!okF) return;
+      var c = E.byId(S.customers, r.customerId);
+      if (q && !E.normText((c ? c.name : '') + ' ' + (c && c.phone ? c.phone : '')).includes(q)) return;
+      var g = map[r.customerId] || (map[r.customerId] = { id: r.customerId, c: c, rows: [], open: 0, late: 0, maxLate: 0 });
+      g.rows.push(r); g.open += v; if (late) { g.late += v; g.maxLate = Math.max(g.maxLate, E.daysBetween(due, hoje)); }
+    });
+    var list = Object.keys(map).map(function (k) { var g = map[k]; g.rows.sort(function (a, b) { return a.parcel.due < b.parcel.due ? -1 : a.parcel.due > b.parcel.due ? 1 : 0; }); return g; });
+    list.sort(function (a, b) { return b.maxLate - a.maxLate || b.open - a.open; });
+    return { list: list, all: all, hoje: hoje, win: win };
+  }
+  function rcListHTML() {
+    var D = rcData(), st = rcState(), h = '';
+    if (!D.list.length) return '<div class="empty">' + (st.q ? 'Nenhum cliente encontrado.' : 'Nada a receber neste filtro.') + '</div>';
+    D.list.forEach(function (g) {
+      var open = !!st.open[g.id], name = g.c ? g.c.name : 'Cliente removido', next = g.rows.filter(function (r) { return r.parcel.due >= D.hoje; })[0];
+      var sub = g.rows.length + ' ' + plural(g.rows.length, 'parcela', 'parcelas') + (g.late > 0 ? ' · <span class="bad-t">' + E.money(g.late) + ' atrasado há ' + g.maxLate + ' d</span>' : ' · em dia') + (next ? ' · próxima ' + E.fdate(next.parcel.due).slice(0, 5) : '');
+      h += '<div class="item rc-cust"><button type="button" class="rc-head" data-act="rc-toggle" data-id="' + g.id + '" aria-expanded="' + open + '"><div class="head"><b>' + esc(name) + '</b><b>' + E.money(g.open) + '</b></div><small>' + sub + '</small></button>';
+      if (open) {
+        h += '<div class="prows">' + g.rows.map(function (r) {
+          var p = r.parcel, st2 = E.parcelStatus(p, D.hoje).map(function (x) { return badge(x.cls, x.text); }).join(' '), rec = E.recebido(p);
+          return '<div class="parcel"><div class="info"><b>' + E.money(E.aberto(p)) + '</b> <small>' + esc(p.label || 'Parcela') + ' · feira de ' + E.fdate(r.sale.date).slice(0, 5) + ' · vence ' + E.fdate(p.due) + '</small><br>' + st2 + (rec > 0.004 ? ' <small>de ' + E.money(p.amount) + ', recebido ' + E.money(rec) + '</small>' : '') +
+            '<div class="btns">' + chargeBtn(r.sale, p) + '<button class="btn small" data-act="recv-parcel" data-sale="' + r.sale.id + '" data-parcel="' + p.id + '">Receber</button></div></div></div>';
+        }).join('') + '</div>';
+        var lateRows = g.rows.filter(function (r) { return r.parcel.due < D.hoje; }), cobrar = lateRows.length ? lateRows : g.rows;
+        var txt = E.chargeAllText(S, g.id, cobrar, D.hoje);
+        h += '<div class="actions">' + (g.c && g.c.phone ? '<a class="btn small" target="_blank" rel="noopener" href="' + waLink(g.c.phone, txt) + '">Cobrar ' + (lateRows.length ? 'atrasadas' : 'tudo') + ' no WhatsApp</a>' : '<button type="button" class="btn small" data-act="rc-copy-all" data-id="' + g.id + '">Copiar cobrança de ' + (lateRows.length ? 'atrasadas' : 'tudo') + '</button>') +
+          '<button type="button" class="btn small ghost" data-act="rc-open-cust" data-id="' + g.id + '">Abrir cliente</button></div>' + ((!g.c || !g.c.phone) ? '<small class="muted">Sem telefone cadastrado: a mensagem é copiada para você colar.</small>' : '');
+      }
+      h += '</div>';
+    });
+    return '<div class="list">' + h + '</div>';
+  }
+  function receberHTML() {
+    var D = rcData(), st = rcState(), a = D.all, nCli = D.list.length;
+    var h = '<section class="card"><h2>Central de cobrança</h2><div class="kpis">' +
+      '<div class="kpi"><b>' + E.money(a.open) + '</b><span>Total a receber</span></div>' +
+      '<div class="kpi ' + (a.late > 0 ? 'bad' : 'ok') + '"><b>' + E.money(a.late) + '</b><span>Atrasado (' + a.lateN + ')</span></div>' +
+      '<div class="kpi"><b>' + E.money(a.soon) + '</b><span>Vence em até ' + D.win + ' ' + plural(D.win, 'dia', 'dias') + ' (' + a.soonN + ')</span></div>' +
+      '<div class="kpi"><b>' + E.money(a.later) + '</b><span>A vencer depois (' + a.laterN + ')</span></div></div>';
+    if (a.late > 0) {
+      var lab = ['1 a 30 dias', '31 a 60 dias', '61 a 90 dias', 'mais de 90 dias'];
+      h += '<h3 style="margin:14px 0 4px">Atraso por faixa</h3><div class="lines">' + a.aging.map(function (v, i) { return v > 0 ? '<div class="line"><span>' + lab[i] + '</span><span>' + E.money(v) + '</span></div>' : ''; }).join('') + '</div>';
+    }
+    h += '</section><section class="card"><h2>Quem me deve</h2>' +
+      '<div class="seg scroll" role="tablist" aria-label="Filtro" style="margin:0 0 10px">' + [['todas', 'Todas'], ['atrasadas', 'Atrasadas'], ['breve', 'Vencem em breve'], ['avencer', 'A vencer']].map(function (o) {
+        return '<button type="button" role="tab" aria-selected="' + (st.f === o[0]) + '" data-act="rc-filter" data-f="' + o[0] + '"' + (st.f === o[0] ? ' class="on"' : '') + '>' + o[1] + '</button>';
+      }).join('') + '</div>' +
+      '<div class="field"><label for="rc-q">Buscar cliente</label><input id="rc-q" type="search" autocomplete="off" placeholder="Nome ou telefone" value="' + esc(st.q) + '"></div>' +
+      '<p class="sub"><small>' + nCli + ' ' + plural(nCli, 'cliente', 'clientes') + ' · toque no cliente para ver as parcelas, cobrar e receber.</small></p>' +
+      '<div id="rcList">' + rcListHTML() + '</div></section>';
+    return h;
   }
   function dashReceberHTML(db) {
     var r = db.receivable, later = Math.max(0, r.open - r.late - r.next30);
@@ -1736,7 +1801,7 @@
     if (!ui.bill) ui.bill = newBillDraft();
     if (!ui.wd) ui.wd = newWdDraft();
     var hoje = E.today(), ps = E.payablesSummary(S, hoje), cf = E.cashflow(S, null, null, hoje), free = E.round2(cf.balance - ps.open);
-    var sec = { caixa: '', lucro: '', pagar: '', desp: '', plano: '' }; var h = '<section class="card"><h2>Caixa e contas</h2><div class="kpis">' +
+    var sec = { caixa: '', receber: '', lucro: '', pagar: '', desp: '', plano: '' }; var h = '<section class="card"><h2>Caixa e contas</h2><div class="kpis">' +
       '<div class="kpi ' + (cf.balance < 0 ? 'bad' : 'ok') + '"><b>' + E.money(cf.balance) + '</b><span>Em caixa agora</span></div>' +
       '<div class="kpi ' + (ps.late > 0 ? 'bad' : '') + '"><b>' + E.money(ps.open) + '</b><span>A pagar' + (ps.late > 0 ? ' (' + E.money(ps.late) + ' vencido)' : '') + '</span></div>' +
       '<div class="kpi ' + (free < 0 ? 'bad' : 'ok') + '" style="grid-column:1/-1"><b>' + E.money(Math.max(0, free)) + '</b><span>' + (free < 0 ? 'Faltam ' + E.money(-free) + ' para cobrir as contas em aberto' : 'Pode retirar para a sua conta e ainda cobrir as contas em aberto') + '</span></div></div>' +
@@ -1794,7 +1859,8 @@
     sec.desp = expensesHTML();
     sec.plano = cv === 'plano' ? projecaoHTML() : '';
     sec.lucro = cv === 'lucro' ? lucroHTML() : '';
-    var seg = '<div class="seg scroll" role="tablist" aria-label="Parte de Contas" style="margin:0 0 12px">' + [['caixa', 'Caixa'], ['lucro', 'Investimento'], ['pagar', 'A pagar' + (ps.count ? ' (' + ps.count + ')' : '')], ['desp', 'Despesas'], ['plano', 'Plano']].map(function (x) { return '<button type="button" role="tab" aria-selected="' + (cv === x[0]) + '" data-act="contas-view" data-v="' + x[0] + '">' + x[1] + '</button>'; }).join('') + '</div>';
+    sec.receber = cv === 'receber' ? receberHTML() : '';
+    var seg = '<div class="seg scroll" role="tablist" aria-label="Parte de Contas" style="margin:0 0 12px">' + [['caixa', 'Caixa'], ['receber', 'A receber'], ['lucro', 'Investimento'], ['pagar', 'A pagar' + (ps.count ? ' (' + ps.count + ')' : '')], ['desp', 'Despesas'], ['plano', 'Plano']].map(function (x) { return '<button type="button" role="tab" aria-selected="' + (cv === x[0]) + '" data-act="contas-view" data-v="' + x[0] + '">' + x[1] + '</button>'; }).join('') + '</div>';
     return seg + sec[cv];
   }
 
@@ -2778,6 +2844,10 @@
     if (act === 'edit-sup') { var s = E.byId(S.suppliers, b.dataset.id); ui.sup = { id: s.id, name: s.name, address: s.address, phone: s.phone, doc: s.doc }; render(); return $('#supForm').scrollIntoView(); }
     if (act === 'cancel-sup') { ui.sup = null; return render(); }
     if (act === 'new-prod') { ui.prod = newProdDraft(); go('cadastros', 'prod'); var pn = $('#p-name'); if (pn) { pn.scrollIntoView({ block: 'center' }); pn.focus(); } return; }
+    if (act === 'rc-filter') { rcState().f = b.dataset.f; return render(); }
+    if (act === 'rc-toggle') { var rs = rcState(); rs.open[b.dataset.id] = !rs.open[b.dataset.id]; var rl = $('#rcList'); if (rl) rl.innerHTML = rcListHTML(); return; }
+    if (act === 'rc-copy-all') { var gd = rcData().list.filter(function (x) { return x.id === b.dataset.id; })[0]; if (!gd) return; var lr = gd.rows.filter(function (r) { return r.parcel.due < E.today(); }); return copyText(E.chargeAllText(S, gd.id, lr.length ? lr : gd.rows, E.today())); }
+    if (act === 'rc-open-cust') { ui.custOpen = b.dataset.id; return go('clientes', null, true); }
     if (act === 'charge-copy') { var cs = E.byId(S.sales, b.dataset.sale), cp = cs && cs.parcels.filter(function (x) { return x.id === b.dataset.parcel; })[0]; if (cp) copyText(E.chargeText(S, { customerId: cs.customerId, sale: cs, parcel: cp }, E.today())); return; }
     if (act === 'notif-enable') { return enableNotifications(); }
     if (act === 'sale-short') { ui.sale.allowShort = true; ui.sale.shortOffer = false; return submitSale(); }
@@ -2861,6 +2931,7 @@
     if (t.dataset.datefield) { if (ui.dateEdit) ui.dateEdit.date = t.value; return; }
     if (t.dataset.due != null && t.dataset.due !== '') { ui.sale.dues[t.dataset.due] = t.value; return; }
     if (t.dataset.conf) { var cf = confState(); cf.counts[t.dataset.conf] = t.value; confSave(); var dd = E.derive(S), cp = prod(t.dataset.conf), cb = $('#cf-b-' + t.dataset.conf); if (cb && cp) cb.innerHTML = confBadgeHTML(cp, dd); var bar = $('#confBar'); if (bar) bar.innerHTML = confBarHTML(dd); return; }
+    if (t.id === 'rc-q') { rcState().q = t.value; var rl2 = $('#rcList'); if (rl2) rl2.innerHTML = rcListHTML(); return; }
     if (t.dataset.sie && ui.sItems) { ui.sItems.items[t.dataset.sie] = t.value; var sm = $('#siMsg'); if (sm) sm.innerHTML = siMsgHTML(); return; }
     if (t.dataset.item) { ui.sale.items[t.dataset.item] = Math.max(0, E.num(E.parseNum(t.value))); refreshSaleDyn(); return; }
     if (t.dataset.cmod) { ui.cust.modsStr[t.dataset.cmod] = t.value; return; }
