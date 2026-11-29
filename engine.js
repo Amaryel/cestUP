@@ -47,7 +47,7 @@
   }
 
   /* ---------- padrões ---------- */
-  var DEFAULT_SETTINGS = { price: 340, term: '30-60', target: 10, minCover: 4, costMode: 'last', riceKg: 12, notifyDays: 2, pixKey: '', chargeMsg: '' };
+  var DEFAULT_SETTINGS = { price: 340, term: '30-60', target: 10, minCover: 4, costMode: 'last', riceKg: 12, notifyDays: 2, notifyOverdue: false, pixKey: '', chargeMsg: '' };
   var DEFAULT_CHARGE_MSG = 'Olá, {nome}! Lembrando que o vencimento da parcela referente à feira do dia {feira} {situacao} dia {vencimento}. Para pagar, chave Pix: {pix}';
   var TERMS = ['30-60', 'avista', '30', 'fiado'];
   var CATS = ['Alimentos', 'Limpeza e higiene', 'Embalagens'];
@@ -112,6 +112,7 @@
     if (TERMS.indexOf(o.term) < 0) o.term = DEFAULT_SETTINGS.term;
     if (o.costMode !== 'avg' && o.costMode !== 'last') o.costMode = 'last';
     var nd = Math.round(Number(o.notifyDays)); o.notifyDays = isFinite(nd) && nd >= 0 && nd <= 30 ? nd : DEFAULT_SETTINGS.notifyDays;
+    o.notifyOverdue = o.notifyOverdue === true;
     o.pixKey = String(o.pixKey || '').trim().slice(0, 120); o.chargeMsg = String(o.chargeMsg || '').slice(0, 1000);
     var gq = {}; if (o.groupQty && typeof o.groupQty === 'object') Object.keys(GROUPS).forEach(function (k) { var n = Number(o.groupQty[k]); if (k !== 'arroz' && isFinite(n) && n > 0) gq[k] = n; });
     o.groupQty = gq;

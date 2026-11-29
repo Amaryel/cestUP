@@ -752,3 +752,7 @@ label.cf-row > span { flex: 1; }
 .rc-head:focus-visible { outline: 2px solid var(--brand); outline-offset: -2px; }
 .rc-cust > .prows, .rc-cust > .actions, .rc-cust > small { margin: 0 14px 12px; }
 .rc-cust > .actions { display: flex; flex-wrap: wrap; gap: 8px; }
+
+.rc-prev { background: var(--bg-soft, rgba(127,127,127,.1)); border-radius: 10px; padding: 10px 12px; font-size: .95rem; line-height: 1.45; margin-bottom: 12px; overflow-wrap: anywhere; }
+.chk { display: flex; align-items: center; gap: 10px; min-height: 44px; cursor: pointer; }
+.chk input { width: 20px; height: 20px; flex: none; }

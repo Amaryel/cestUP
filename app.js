@@ -176,7 +176,7 @@
     contas: [['caixa', 'Caixa'], ['receber', 'A receber'], ['lucro', 'Investimento'], ['pagar', 'A pagar'], ['desp', 'Despesas'], ['plano', 'Plano']],
     estoque: [['pos', 'Posição'], ['conf', 'Conferência'], ['repor', 'Reposição'], ['ajuste', 'Ajustes']],
     cadastros: [['cli', 'Clientes'], ['prod', 'Produtos'], ['forn', 'Fornecedores']],
-    config: [['empresa', 'Dados da empresa'], ['padroes', 'Padrões do negócio'], ['aparencia', 'Aparência'], ['conta', 'Conta e nuvem'], ['dados', 'Dados e backup'], ['sobre', 'Sobre']]
+    config: [['empresa', 'Dados da empresa'], ['padroes', 'Padrões do negócio'], ['cobranca', 'Cobrança'], ['avisos', 'Notificações'], ['aparencia', 'Aparência'], ['conta', 'Conta e nuvem'], ['dados', 'Dados e backup'], ['sobre', 'Sobre']]
   };
   var MODULE_GROUP = {}; NAV_GROUPS.forEach(function (g) { g[1].forEach(function (k) { MODULE_GROUP[k] = g[0]; }); });
   function navMode() { try { return localStorage.getItem(NAV_KEY) === 'side' ? 'side' : 'bottom'; } catch (e) { return 'bottom'; } }
@@ -2418,13 +2418,21 @@
       (E.groupKeys(S).filter(function (k) { return k !== 'arroz'; }).length ? '<div class="row">' + E.groupKeys(S).filter(function (k) { return k !== 'arroz'; }).map(function (k) {
         return '<div class="field"><label for="st-g-' + k + '">' + E.GROUPS[k] + ' por cesta (' + E.groupUnit(S, k) + ')</label><input id="st-g-' + k + '" type="text" inputmode="decimal" value="' + fin(E.groupTotal(S, k)) + '"></div>';
       }).join('') + '</div><small>Total por cesta somando as marcas do grupo: as marcas se alternam, não se somam.</small>' : '') +
-      '<h3 style="margin:14px 0 8px">Cobrança e avisos</h3>' +
-      '<div class="row"><div class="field"><label for="st-pix">Chave Pix (vai na mensagem de cobrança)</label><input id="st-pix" type="text" autocomplete="off" value="' + esc(st.pixKey || '') + '"></div>' +
-      '<div class="field"><label for="st-notify">Avisar vencimentos com antecedência (dias)</label><input id="st-notify" type="text" inputmode="numeric" value="' + fin(st.notifyDays) + '"><small>0 desliga os avisos.</small></div></div>' +
-      '<div class="field"><label for="st-msg">Mensagem de cobrança</label><textarea id="st-msg" rows="4" spellcheck="true">' + esc(st.chargeMsg && st.chargeMsg.trim() ? st.chargeMsg : E.DEFAULT_CHARGE_MSG) + '</textarea><small>Use {nome}, {feira} (data da feira), {vencimento}, {valor}, {situacao} (está vencendo / venceu) e {pix}.</small></div>' +
-      '<div class="actions" style="margin:0 0 6px"><button type="button" class="btn ghost" data-act="notif-enable">' + notifLabel() + '</button></div><small>' + notifHelp() + '</small>' +
       '<h3 style="margin:14px 0 8px">Custos</h3><div class="field"><label for="st-cost">Custo unitário</label><select id="st-cost"><option value="last"' + (st.costMode === 'last' ? ' selected' : '') + '>Última compra</option><option value="avg"' + (st.costMode === 'avg' ? ' selected' : '') + '>Média de todas as compras</option></select></div>' +
       '<div id="setMsg">' + msgHTML('set') + '</div><div class="actions"><button type="submit" class="btn">Salvar configurações</button></div></form></section>' + stdCardHTML();
+    else if (cv === 'cobranca') h += '<section class="card"><h2>Cobrança</h2><p class="sub"><small>A mensagem e a chave Pix usadas no botão Cobrar, em Contas › A receber e nas parcelas dos clientes.</small></p><form id="setForm" novalidate>' +
+      '<div class="field"><label for="st-pix">Chave Pix</label><input id="st-pix" type="text" autocomplete="off" value="' + esc(st.pixKey || '') + '"><small>Fica só neste aparelho e na sua conta. Sem chave, a frase do Pix sai da mensagem.</small></div>' +
+      '<div class="field"><label for="st-msg">Mensagem padrão</label><textarea id="st-msg" rows="5" spellcheck="true">' + esc(st.chargeMsg && st.chargeMsg.trim() ? st.chargeMsg : E.DEFAULT_CHARGE_MSG) + '</textarea></div>' +
+      '<p class="sub"><small>Campos automáticos: {nome}, {feira} (data da feira), {vencimento}, {valor}, {situacao} (está vencendo / venceu) e {pix}.</small></p>' +
+      '<h3 style="margin:14px 0 6px">Como o cliente vai ver</h3><div class="rc-prev" id="chPrev">' + chargePreview() + '</div>' +
+      '<div id="setMsg">' + msgHTML('set') + '</div><div class="actions"><button type="submit" class="btn">Salvar cobrança</button><button type="button" class="btn ghost" data-act="msg-reset">Voltar à mensagem original</button></div></form></section>';
+    else if (cv === 'avisos') h += '<section class="card"><h2>Notificações</h2><p class="sub"><small>Avisos de parcelas no aparelho. ' + notifHelp() + '</small></p>' +
+      '<div class="line2"><span>Este aparelho</span><b>' + notifStatus() + '</b></div>' +
+      '<div class="actions" style="margin:8px 0 14px"><button type="button" class="btn ghost" data-act="notif-enable">' + notifLabel() + '</button>' + (notifSupported() && Notification.permission === 'granted' ? '<button type="button" class="btn ghost" data-act="notif-test">Enviar aviso de teste</button>' : '') + '</div>' +
+      '<form id="setForm" novalidate><div class="field"><label for="st-notify">Avisar parcelas que vencem nos próximos (dias)</label><input id="st-notify" type="text" inputmode="numeric" value="' + fin(st.notifyDays) + '"><small>De 0 a 30. Use 0 para não avisar vencimentos próximos.</small></div>' +
+      '<label class="chk"><input type="checkbox" id="st-overdue"' + (st.notifyOverdue ? ' checked' : '') + '><span>Avisar também parcelas atrasadas</span></label>' +
+      '<h3 style="margin:14px 0 6px">O que seria avisado agora</h3><div class="rc-prev" id="ntPrev">' + notifPreview() + '</div>' +
+      '<div id="setMsg">' + msgHTML('set') + '</div><div class="actions"><button type="submit" class="btn">Salvar notificações</button></div></form></section>';
 
     else if (cv === 'aparencia') h += '<section class="card"><h2>Aparência</h2>' +
       segHTML('th', 'Tema', 'theme-mode', themeMode(), [['auto', 'Auto'], ['light', 'Claro'], ['dark', 'Escuro']], 'Auto segue o tema do aparelho.') +
@@ -2464,6 +2472,23 @@
   var NOTIF_DAY = 'feiraup:notif:day';
   function notifSupported() { return typeof Notification !== 'undefined'; }
   function notifLabel() { return !notifSupported() ? 'Avisos indisponíveis neste navegador' : Notification.permission === 'granted' ? 'Avisos ativados neste aparelho' : Notification.permission === 'denied' ? 'Avisos bloqueados no navegador' : 'Ativar avisos neste aparelho'; }
+  function notifStatus() { return !notifSupported() ? 'Indisponível' : Notification.permission === 'granted' ? 'Ativadas' : Notification.permission === 'denied' ? 'Bloqueadas' : 'Desativadas'; }
+  function notifSets(days, overdue) {
+    var hoje = E.today(), so = days > 0 ? E.dueSoon(S, hoje, days) : [], od = overdue ? E.allParcels(S).filter(function (r) { return E.isOpen(r.parcel) && r.parcel.due < hoje; }) : [];
+    var sum = function (l) { return l.reduce(function (a, r) { return a + E.aberto(r.parcel); }, 0); };
+    return { hoje: hoje, so: so, od: od, soSum: sum(so), odSum: sum(od) };
+  }
+  function notifPreview() {
+    var n = notifSets(S.settings.notifyDays, S.settings.notifyOverdue), l = [];
+    if (S.settings.notifyDays > 0) l.push(n.so.length ? n.so.length + ' ' + plural(n.so.length, 'parcela vence', 'parcelas vencem') + ' em até ' + S.settings.notifyDays + ' ' + plural(S.settings.notifyDays, 'dia', 'dias') + ' (' + E.money(n.soSum) + ')' : 'Nenhuma parcela vence em até ' + S.settings.notifyDays + ' ' + plural(S.settings.notifyDays, 'dia', 'dias'));
+    if (S.settings.notifyOverdue) l.push(n.od.length ? n.od.length + ' ' + plural(n.od.length, 'parcela atrasada', 'parcelas atrasadas') + ' (' + E.money(n.odSum) + ')' : 'Nenhuma parcela atrasada');
+    return l.length ? l.map(function (x) { return '<div>' + esc(x) + '</div>'; }).join('') : 'Os avisos de parcelas estão desligados.';
+  }
+  function chargePreview() {
+    var st = S.settings, tpl = ($('#st-msg') ? $('#st-msg').value : (st.chargeMsg && st.chargeMsg.trim() ? st.chargeMsg : E.DEFAULT_CHARGE_MSG)), pix = $('#st-pix') ? $('#st-pix').value.trim() : (st.pixKey || ''), hoje = E.today(), due = E.addDays(hoje, 2);
+    if (!pix) tpl = tpl.replace(/[^.!?\n]*\{pix\}[^.!?\n]*[.!?]?/g, '');
+    return esc(tpl.replace(/\{nome\}/g, 'Maria').replace(/\{feira\}/g, E.fdate(E.addDays(hoje, -30)).slice(0, 5)).replace(/\{vencimento\}/g, E.fdate(due).slice(0, 5)).replace(/\{valor\}/g, E.money(170)).replace(/\{situacao\}/g, 'está vencendo').replace(/\{pix\}/g, pix)).replace(/\n/g, '<br>');
+  }
   function notifHelp() { return 'O aviso aparece quando você abre o app, uma vez por dia, se houver parcela vencendo nos próximos dias. No iPhone, instale o app na Tela de Início para receber avisos.'; }
   function enableNotifications() {
     if (!notifSupported()) { toast('Este navegador não permite avisos.'); return; }
@@ -2473,38 +2498,52 @@
       render();
     });
   }
+  function showNotif(title, opts) {
+    if (navigator.serviceWorker && navigator.serviceWorker.getRegistration) navigator.serviceWorker.getRegistration().then(function (reg) { if (reg && reg.showNotification) reg.showNotification(title, opts); else new Notification(title, opts); }).catch(function () { new Notification(title, opts); });
+    else new Notification(title, opts);
+  }
   function checkDueNotify(force) {
     try {
-      if (!notifSupported() || Notification.permission !== 'granted' || !(S.settings.notifyDays > 0)) return;
+      if (!notifSupported() || Notification.permission !== 'granted') return;
       var hoje = E.today(); if (!force && localStorage.getItem(NOTIF_DAY) === hoje) return;
-      var so = E.dueSoon(S, hoje, S.settings.notifyDays); if (!so.length) return;
+      var n = notifSets(S.settings.notifyDays, S.settings.notifyOverdue), so = n.so, od = n.od; if (!so.length && !od.length) return;
       localStorage.setItem(NOTIF_DAY, hoje);
-      var sum = so.reduce(function (a, r) { return a + E.aberto(r.parcel); }, 0), first = so[0];
-      var when = first.parcel.due === hoje ? 'hoje' : (E.daysBetween(hoje, first.parcel.due) === 1 ? 'amanhã' : 'em ' + E.daysBetween(hoje, first.parcel.due) + ' dias');
-      var body = so.length === 1 ? (custName(first.customerId) + ' · ' + E.money(E.aberto(first.parcel)) + ' vence ' + when) : (so.length + ' parcelas somando ' + E.money(sum) + '. A primeira vence ' + when + ' (' + custName(first.customerId) + ').');
-      var title = 'FeiraUP: ' + plural(so.length, 'parcela vencendo', 'parcelas vencendo');
-      var opts = { body: body, tag: 'feiraup-vencimentos', icon: 'icons/icon-192.png' };
-      if (navigator.serviceWorker && navigator.serviceWorker.getRegistration) navigator.serviceWorker.getRegistration().then(function (reg) { if (reg && reg.showNotification) reg.showNotification(title, opts); else new Notification(title, opts); }).catch(function () { new Notification(title, opts); });
-      else new Notification(title, opts);
+      var parts = [], first = so[0];
+      if (so.length === 1 && !od.length) {
+        var w1 = first.parcel.due === hoje ? 'hoje' : (E.daysBetween(hoje, first.parcel.due) === 1 ? 'amanhã' : 'em ' + E.daysBetween(hoje, first.parcel.due) + ' dias');
+        parts.push(custName(first.customerId) + ' · ' + E.money(E.aberto(first.parcel)) + ' vence ' + w1);
+      } else {
+        if (so.length) { var when = first.parcel.due === hoje ? 'hoje' : (E.daysBetween(hoje, first.parcel.due) === 1 ? 'amanhã' : 'em ' + E.daysBetween(hoje, first.parcel.due) + ' dias'); parts.push(so.length + ' ' + plural(so.length, 'parcela vencendo', 'parcelas vencendo') + ' somando ' + E.money(n.soSum) + '. A primeira vence ' + when + ' (' + custName(first.customerId) + ')'); }
+        if (od.length) parts.push(od.length + ' ' + plural(od.length, 'parcela atrasada', 'parcelas atrasadas') + ' somando ' + E.money(n.odSum));
+      }
+      var title = od.length ? 'FeiraUP: cobranças pendentes' : 'FeiraUP: ' + plural(so.length, 'parcela vencendo', 'parcelas vencendo');
+      showNotif(title, { body: parts.join('. ') + '.', tag: 'feiraup-vencimentos', icon: 'icons/icon-192.png' });
     } catch (e) { /* aviso é best-effort */ }
   }
   function submitSettings() {
-    function v(id) { return E.parseNum($('#' + id).value); }
-    var price = v('st-price'), target = v('st-target'), min = v('st-min'), rice = v('st-rice'), errs = [];
-    if (isNaN(price) || price < 0) errs.push('Preço inválido.');
-    if (isNaN(target) || target < 0) errs.push('Meta inválida.');
-    if (isNaN(min) || min < 0) errs.push('Mínimo inválido.');
-    if (isNaN(rice) || rice <= 0) errs.push('Kg de arroz por cesta deve ser maior que zero.');
-    var gq = {};
-    E.groupKeys(S).forEach(function (k) {
-      var el = $('#st-g-' + k); if (!el) return;
+    var cur = S.settings, upd = {}, errs = [], f = function (id) { return $('#' + id); };
+    function num(id, label, min, strict) {
+      var el = f(id); if (!el) return;
       var n = E.parseNum(el.value);
-      if (isNaN(n) || n <= 0) errs.push('Quantidade de ' + E.GROUPS[k].toLowerCase() + ' por cesta deve ser maior que zero.'); else gq[k] = n;
-    });
+      if (isNaN(n) || (strict ? n <= min : n < min)) { errs.push(label); return; }
+      return n;
+    }
+    if (f('st-price')) {
+      var price = num('st-price', 'Preço inválido.', 0), target = num('st-target', 'Meta inválida.', 0), min = num('st-min', 'Mínimo inválido.', 0), rice = num('st-rice', 'Kg de arroz por cesta deve ser maior que zero.', 0, true), gq = {};
+      E.groupKeys(S).forEach(function (k) {
+        var el = f('st-g-' + k); if (!el) return;
+        var n = E.parseNum(el.value);
+        if (isNaN(n) || n <= 0) errs.push('Quantidade de ' + E.GROUPS[k].toLowerCase() + ' por cesta deve ser maior que zero.'); else gq[k] = n;
+      });
+      if (!errs.length) Object.assign(upd, { groupQty: gq, price: E.round2(price), term: f('st-term').value, target: target, minCover: min, costMode: f('st-cost').value, riceKg: rice });
+    }
+    if (f('st-notify')) {
+      var nd = E.parseNum(f('st-notify').value);
+      if (isNaN(nd) || nd < 0 || nd > 30) errs.push('Dias de antecedência: use de 0 a 30.'); else Object.assign(upd, { notifyDays: Math.round(nd), notifyOverdue: !!(f('st-overdue') && f('st-overdue').checked) });
+    }
+    if (f('st-msg')) { var msgT = f('st-msg').value.trim(); Object.assign(upd, { pixKey: f('st-pix').value.trim(), chargeMsg: msgT === E.DEFAULT_CHARGE_MSG ? '' : msgT }); }
     if (errs.length) { setMsg('set', 'bad', errs); $('#setMsg').innerHTML = msgHTML('set'); return; }
-    var nd = E.parseNum($('#st-notify').value); if (isNaN(nd) || nd < 0 || nd > 30) { setMsg('set', 'bad', 'Dias de antecedência: use de 0 a 30.'); $('#setMsg').innerHTML = msgHTML('set'); return; }
-    var msgT = $('#st-msg').value.trim();
-    S.settings = Object.assign({}, S.settings, { pixKey: $('#st-pix').value.trim(), notifyDays: Math.round(nd), chargeMsg: msgT === E.DEFAULT_CHARGE_MSG ? '' : msgT, groupQty: gq, price: E.round2(price), term: $('#st-term').value, target: target, minCover: min, costMode: $('#st-cost').value, riceKg: rice });
+    S.settings = Object.assign({}, cur, upd);
     ui.planT = null; setMsg('set', 'ok', 'Configurações salvas.'); toast('Configurações salvas.'); commit();
   }
 
@@ -2849,6 +2888,8 @@
     if (act === 'rc-copy-all') { var gd = rcData().list.filter(function (x) { return x.id === b.dataset.id; })[0]; if (!gd) return; var lr = gd.rows.filter(function (r) { return r.parcel.due < E.today(); }); return copyText(E.chargeAllText(S, gd.id, lr.length ? lr : gd.rows, E.today())); }
     if (act === 'rc-open-cust') { ui.custOpen = b.dataset.id; return go('clientes', null, true); }
     if (act === 'charge-copy') { var cs = E.byId(S.sales, b.dataset.sale), cp = cs && cs.parcels.filter(function (x) { return x.id === b.dataset.parcel; })[0]; if (cp) copyText(E.chargeText(S, { customerId: cs.customerId, sale: cs, parcel: cp }, E.today())); return; }
+    if (act === 'msg-reset') { var mt = $('#st-msg'); if (mt) { mt.value = E.DEFAULT_CHARGE_MSG; var cp = $('#chPrev'); if (cp) cp.innerHTML = chargePreview(); } return; }
+    if (act === 'notif-test') { try { showNotif('FeiraUP: aviso de teste', { body: 'As notificações estão funcionando neste aparelho.', tag: 'feiraup-teste', icon: 'icons/icon-192.png' }); toast('Aviso de teste enviado.'); } catch (e) { toast('Não foi possível enviar o aviso.'); } return; }
     if (act === 'notif-enable') { return enableNotifications(); }
     if (act === 'sale-short') { ui.sale.allowShort = true; ui.sale.shortOffer = false; return submitSale(); }
     if (act === 'set-optional') { var op = prod(b.dataset.id); if (!op) return; op.optional = true; toast(op.name + ' agora é opcional e não limita mais a feira.'); return commit(); }
@@ -2931,6 +2972,7 @@
     if (t.dataset.datefield) { if (ui.dateEdit) ui.dateEdit.date = t.value; return; }
     if (t.dataset.due != null && t.dataset.due !== '') { ui.sale.dues[t.dataset.due] = t.value; return; }
     if (t.dataset.conf) { var cf = confState(); cf.counts[t.dataset.conf] = t.value; confSave(); var dd = E.derive(S), cp = prod(t.dataset.conf), cb = $('#cf-b-' + t.dataset.conf); if (cb && cp) cb.innerHTML = confBadgeHTML(cp, dd); var bar = $('#confBar'); if (bar) bar.innerHTML = confBarHTML(dd); return; }
+    if (t.id === 'st-msg' || t.id === 'st-pix') { var cp2 = $('#chPrev'); if (cp2) cp2.innerHTML = chargePreview(); return; }
     if (t.id === 'rc-q') { rcState().q = t.value; var rl2 = $('#rcList'); if (rl2) rl2.innerHTML = rcListHTML(); return; }
     if (t.dataset.sie && ui.sItems) { ui.sItems.items[t.dataset.sie] = t.value; var sm = $('#siMsg'); if (sm) sm.innerHTML = siMsgHTML(); return; }
     if (t.dataset.item) { ui.sale.items[t.dataset.item] = Math.max(0, E.num(E.parseNum(t.value))); refreshSaleDyn(); return; }
