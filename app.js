@@ -884,7 +884,7 @@
       '<div id="saleSwap">' + saleSwapHTML() + '</div><div id="saleCheck" style="margin-top:12px">' + saleCheckHTML() + '</div>' +
       '<div class="actions"><button type="button" class="btn ghost small" data-act="copy-basket">Copiar conteúdo da cesta</button></div></div></details>' +
 
-      '<div id="saleMsg">' + msgHTML('sale') + '</div>' +
+      '<div id="saleMsg">' + saleMsgHTML() + '</div>' +
       '<div class="stickybar"><div class="sb-total"><small>Total da venda</small><b id="saleTotal">' + E.money(saleTotalNow()) + '</b></div><button type="submit" class="btn big">Finalizar venda</button></div></form>';
   }
 
@@ -1100,9 +1100,14 @@
 
   /* ---------- finalizar venda: pagamento, vencimentos e confirmação ---------- */
   function duesArr() { var arr = []; Object.keys(ui.sale.dues || {}).forEach(function (k) { arr[Number(k)] = ui.sale.dues[k]; }); return arr; }
+  function shortOnly(errs) { return errs.length > 0 && errs.every(function (m) { return m.indexOf('Estoque insuficiente') === 0; }); }
+  /* só falta estoque: oferece vender mesmo assim (o saldo fica negativo até a próxima conferência) */
+  function saleMsgHTML() {
+    return msgHTML('sale') + (ui.sale && ui.sale.shortOffer ? '<div class="actions"><button type="button" class="btn ghost" data-act="sale-short">Vender mesmo assim</button></div><small class="muted">O estoque pode estar sem lançamento de compra. A venda é registrada e o saldo fica negativo até você lançar a compra ou fazer a Conferência.</small>' : '');
+  }
   function saleInput(pay) {
     var d = ui.sale, entrada = E.parseNum(d.entrada);
-    return { qty: saleQty(), date: d.date, price: E.parseNum(d.price), customerId: d.customerId, newName: d.newName, items: d.items, term: d.term, entrada: isNaN(entrada) ? 0 : entrada, fiadoDue: d.fiadoDue, dues: duesArr(), pay: pay || null };
+    return { allowShort: !!d.allowShort, qty: saleQty(), date: d.date, price: E.parseNum(d.price), customerId: d.customerId, newName: d.newName, items: d.items, term: d.term, entrada: isNaN(entrada) ? 0 : entrada, fiadoDue: d.fiadoDue, dues: duesArr(), pay: pay || null };
   }
   function saleCustName() { var c = E.byId(S.customers, ui.sale.customerId); return c ? c.name : (ui.sale.newName || '').trim() || 'Cliente novo'; }
   function ckParcelsHTML() {
@@ -1179,7 +1184,7 @@
     var gm = grpPendingMsg();
     if (gm.length) { setMsg('sale', 'bad', gm); var mg = $('#saleMsg'); if (mg) mg.innerHTML = msgHTML('sale'); return; }
     var res = E.makeSale(S, saleInput(null));
-    if (res.errors.length) { setMsg('sale', 'bad', res.errors); var m = $('#saleMsg'); if (m) m.innerHTML = msgHTML('sale'); return; }
+    if (res.errors.length) { setMsg('sale', 'bad', res.errors); ui.sale.shortOffer = shortOnly(res.errors); var m = $('#saleMsg'); if (m) m.innerHTML = saleMsgHTML(); return; }
     setMsg('sale', null); var m1 = $('#saleMsg'); if (m1) m1.innerHTML = '';
     ui.saleModal = { step: 'review' }; renderSaleModal();
     var f = document.querySelector('#saleModal [data-act="sale-review-ok"]'); if (f) f.focus();
@@ -2731,6 +2736,7 @@
     if (act === 'edit-sup') { var s = E.byId(S.suppliers, b.dataset.id); ui.sup = { id: s.id, name: s.name, address: s.address, phone: s.phone, doc: s.doc }; render(); return $('#supForm').scrollIntoView(); }
     if (act === 'cancel-sup') { ui.sup = null; return render(); }
     if (act === 'new-prod') { ui.prod = newProdDraft(); go('cadastros', 'prod'); var pn = $('#p-name'); if (pn) { pn.scrollIntoView({ block: 'center' }); pn.focus(); } return; }
+    if (act === 'sale-short') { ui.sale.allowShort = true; ui.sale.shortOffer = false; return submitSale(); }
     if (act === 'set-optional') { var op = prod(b.dataset.id); if (!op) return; op.optional = true; toast(op.name + ' agora é opcional e não limita mais a feira.'); return commit(); }
     if (act === 'toggle-active') { var tp = prod(b.dataset.id); if (!tp) return; if (tp.inactive) delete tp.inactive; else tp.inactive = true; toast(tp.inactive ? tp.name + ' inativado. Sai das listas, o histórico fica.' : tp.name + ' reativado.'); return commit(); }
     if (act === 'toggle-inactive-view') { ui.showInactive = !ui.showInactive; return render(); }

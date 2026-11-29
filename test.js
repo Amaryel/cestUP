@@ -656,6 +656,16 @@ eq('migração idempotente', JSON.stringify(E.migrate(JSON.parse(JSON.stringify(
   eq('excluído fica inativo e guarda o histórico', [q.deleted, q.inactive, E.derive(m).stock[p0.id], E.defaultItems(m)[p0.id]], [true, true, 5, undefined]);
 }
 
+{ // vender com estoque curto, só com confirmação
+  const w = E.migrate(JSON.parse(JSON.stringify(E.newState()))); w.purchases = []; w.sales = []; w.adjustments = [];
+  const p0 = w.products.find(p => !p.group && p.perBasket > 0), items = E.defaultItems(w);
+  w.products.forEach(p => { if (p !== p0) w.adjustments.push({ id: 'q' + p.id, pid: p.id, delta: 1000, date: '2026-11-01', note: '' }); });
+  w.customers.push({ id: 'cx', name: 'Cli', phone: '', address: '', note: '', mods: {} });
+  const base = { qty: 1, date: '2026-11-29', price: 100, customerId: 'cx', items, term: 'avista', entrada: 0 };
+  const sem = E.makeSale(w, base), com = E.makeSale(w, Object.assign({ allowShort: true }, base));
+  eq('sem confirmar, estoque curto bloqueia; confirmando, vende', [sem.errors.length > 0 && sem.errors.every(m => m.indexOf('Estoque insuficiente') === 0), (com.errors || []).length], [true, 0]);
+}
+
 }
 console.log(fails ? '\n' + fails + ' FALHA(S)' : '\nTODOS OS TESTES PASSARAM');
 process.exit(fails ? 1 : 0);

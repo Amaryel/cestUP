@@ -798,7 +798,9 @@
     var newName = String(input.newName || '').trim();
     if (!customer && !newName) return { errors: ['Escolha um cliente ou informe o nome do novo cliente.'] };
     var chk = checkSale(state, qty, input.items);
-    if (chk.errors.length) return { errors: chk.errors };
+    // estoque curto pode ser só falta de lançamento: com a confirmação da pessoa a venda segue e o saldo fica negativo até a conferência
+    var cerr = input.allowShort ? chk.errors.filter(function (m) { return m.indexOf('Estoque insuficiente') !== 0; }) : chk.errors;
+    if (cerr.length) return { errors: chk.errors };
     var total = round2(qty * input.price);
     var pr = buildParcels({ total: total, term: input.term, date: input.date, entrada: input.entrada, fiadoDue: input.fiadoDue, dues: input.dues, pay: input.pay });
     if (pr.error) return { errors: [pr.error] };

@@ -745,4 +745,4 @@ label.cf-row > span { flex: 1; }
 .erp-note { margin: 0; padding: 8px 14px; background: var(--brand-soft); color: var(--brand); font-size: .86rem; font-weight: 600; }
 
 .cf-row > b { white-space: nowrap; }
-.card .big { font-size: 2.2rem; font-weight: 750; line-height: 1.15; margin: 4px 0; }
+.card .big:not(.btn) { font-size: 2.2rem; font-weight: 750; line-height: 1.15; margin: 4px 0; }
