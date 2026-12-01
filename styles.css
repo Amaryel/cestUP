@@ -158,6 +158,7 @@ input[type=checkbox] { width: 22px; min-height: 22px; }
   font: inherit; font-weight: 680; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 6px;
   transition: filter .15s, transform .08s;
 }
+.btn, a.btn, a.btn:hover { text-decoration: none; }
 .btn:hover { filter: brightness(1.08); }
 .btn:active { transform: translateY(1px); }
 .btn.ghost { background: var(--brand-soft); color: var(--brand); border-color: transparent; }
@@ -777,3 +778,47 @@ label.cf-row > span { flex: 1; }
 .rc-prev { background: var(--bg-soft, rgba(127,127,127,.1)); border-radius: 10px; padding: 10px 12px; font-size: .95rem; line-height: 1.45; margin-bottom: 12px; overflow-wrap: anywhere; }
 .chk { display: flex; align-items: center; gap: 10px; min-height: 44px; cursor: pointer; }
 .chk input { width: 20px; height: 20px; flex: none; }
+
+/* ---------- painel de gestão ---------- */
+body[data-tab=painel] .wrap { max-width: 1360px; }
+.dash { display: grid; gap: 14px; grid-template-columns: minmax(0, 1fr); }
+.dash > .dc { min-width: 0; }
+.dash .dc > .card { margin-bottom: 0; height: 100%; }
+@media (min-width: 760px) {
+  .dash { grid-template-columns: repeat(12, minmax(0, 1fr)); }
+  .dash > .c12, .dash > .c8, .dash > .c7 { grid-column: span 12; }
+  .dash > .c4, .dash > .c5, .dash > .c6 { grid-column: span 6; }
+}
+@media (min-width: 1100px) {
+  .dash > .c12 { grid-column: span 12; } .dash > .c8 { grid-column: span 8; } .dash > .c7 { grid-column: span 7; }
+  .dash > .c6 { grid-column: span 6; } .dash > .c5 { grid-column: span 5; } .dash > .c4 { grid-column: span 4; }
+}
+.dhead { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 12px; }
+.dhead h1 { font-size: 1.5rem; letter-spacing: -.02em; }
+.dhead p { margin: 2px 0 0; font-size: .92rem; }
+.dctl { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.dctl .seg { min-width: 300px; margin: 0; }
+.dquick { display: flex; gap: 8px; flex-wrap: wrap; }
+.dstrip { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+@media (min-width: 640px) { .dstrip { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (min-width: 1100px) { .dstrip { grid-template-columns: repeat(6, minmax(0, 1fr)); } }
+.dt { display: flex; flex-direction: column; gap: 3px; text-align: left; font: inherit; color: inherit; padding: 14px 14px 12px; border: 1px solid var(--line); border-left: 4px solid var(--brand-2); border-radius: var(--radius-sm); background: var(--surface); cursor: pointer; min-width: 0; }
+.dt:hover { background: var(--surface2); }
+.dt:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+.dt.ok { border-left-color: var(--ok); } .dt.warn { border-left-color: var(--corn); } .dt.bad { border-left-color: var(--bad); }
+.dt .dl { font-size: .84rem; color: var(--muted); font-weight: 600; }
+.dt b { font-size: clamp(1.2rem, 4.6vw, 1.55rem); letter-spacing: -.02em; white-space: nowrap; line-height: 1.15; }
+.dt .df { font-size: .82rem; min-height: 1.2em; }
+.dt .df small { color: var(--muted); }
+.chead { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; margin-bottom: 6px; }
+.tscroll { overflow-x: auto; margin: 0 -4px; }
+.dtab { width: 100%; border-collapse: collapse; font-size: .93rem; }
+.dtab th { text-align: left; font-size: .8rem; font-weight: 650; color: var(--muted); padding: 6px 8px; border-bottom: 2px solid var(--line); white-space: nowrap; }
+.dtab td { padding: 9px 8px; border-bottom: 1px solid var(--line); vertical-align: middle; }
+.dtab tbody tr:last-child td { border-bottom: 0; }
+.dtab .num { text-align: right; white-space: nowrap; }
+.dtab td.act { text-align: right; }
+.dtab td.act .btns { display: inline-flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+.dtab .btn.small { min-height: 36px; padding: 4px 10px; font-size: .85rem; }
+@media (max-width: 639px) { .dtab .hm { display: none; } .dtab td.act .btns { flex-direction: column; align-items: stretch; } }
+@media (min-width: 1100px) { .dash .chart .bars { height: 210px; } }
