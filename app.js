@@ -427,83 +427,83 @@
     if (c && c.phone) return '<a class="btn small ghost" data-act="charge-wa" target="_blank" rel="noopener" href="' + waLink(c.phone, text) + '">Cobrar</a>';
     return '<button type="button" class="btn small ghost" data-act="charge-copy" data-sale="' + sale.id + '" data-parcel="' + parcel.id + '">Copiar cobrança</button>';
   }
-  /* ---------- CENTRAL DE COBRANÇA (Contas › A receber) ---------- */
-  function rcState() { return ui.rc || (ui.rc = { f: 'todas', q: '', m: '', open: {} }); }
+  /* ---------- CENTRAL DE COBRANÇA (Contas › A receber): controle de fiado, parcela a parcela por vencimento ---------- */
+  function rcState() { return ui.rc || (ui.rc = { f: 'todas', q: '', m: '' }); }
   function rcWindow() { return S.settings.notifyDays > 0 ? S.settings.notifyDays : 7; }
-  /* parcelas em aberto agrupadas por cliente, já filtradas */
+  var MES = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
+  function monthLabel(k) { return MES[+k.slice(5, 7) - 1] + '/' + k.slice(0, 4); }
+  function parcelTag(r) {
+    var p = r.parcel, own = (r.sale.parcels || []).filter(function (x) { return x.kind !== 'entrada' && x.kind !== 'avista'; });
+    if (p.kind === 'entrada') return 'Entrada';
+    var i = own.indexOf(p) + 1;
+    return own.length > 1 && i > 0 ? 'Parcela ' + i + '/' + own.length : 'Parcela única';
+  }
+  /* parcelas em aberto, por vencimento crescente, já filtradas */
   function rcData() {
-    var st = rcState(), hoje = E.today(), win = rcWindow(), lim = E.addDays(hoje, win), q = E.normText(st.q || ''), map = {}, months = {}, shown = { v: 0, n: 0 }, all = { open: 0, late: 0, lateN: 0, soon: 0, soonN: 0, later: 0, laterN: 0, aging: [0, 0, 0, 0] };
+    var st = rcState(), hoje = E.today(), win = rcWindow(), lim = E.addDays(hoje, win), q = E.normText(st.q || ''), months = {}, rows = [], shown = { v: 0, n: 0 }, all = { open: 0, late: 0, lateN: 0, soon: 0, soonN: 0, later: 0, laterN: 0, aging: [0, 0, 0, 0], customers: {} };
     E.allParcels(S).forEach(function (r) {
       if (!E.isOpen(r.parcel)) return;
-      var v = E.aberto(r.parcel), due = r.parcel.due, late = due < hoje, soon = !late && due <= lim;
-      all.open += v;
-      var mk = due.slice(0, 7), mm = months[mk] || (months[mk] = { v: 0, n: 0 }); mm.v += v; mm.n++;
+      var v = E.aberto(r.parcel), due = r.parcel.due, late = due < hoje, soon = !late && due <= lim, mk = due.slice(0, 7);
+      all.open += v; all.customers[r.customerId] = 1;
+      var mm = months[mk] || (months[mk] = { v: 0, n: 0 }); mm.v += v; mm.n++;
       if (late) { all.late += v; all.lateN++; var dd = E.daysBetween(due, hoje); all.aging[dd <= 30 ? 0 : dd <= 60 ? 1 : dd <= 90 ? 2 : 3] += v; }
       else if (soon) { all.soon += v; all.soonN++; } else { all.later += v; all.laterN++; }
       var okF = st.f === 'todas' || (st.f === 'atrasadas' && late) || (st.f === 'breve' && soon) || (st.f === 'avencer' && !late && !soon);
       if (!okF || (st.m && mk !== st.m)) return;
       var c = E.byId(S.customers, r.customerId);
       if (q && !E.normText((c ? c.name : '') + ' ' + (c && c.phone ? c.phone : '')).includes(q)) return;
-      var g = map[r.customerId] || (map[r.customerId] = { id: r.customerId, c: c, rows: [], open: 0, late: 0, maxLate: 0 });
-      shown.v += v; shown.n++;
-      g.rows.push(r); g.open += v; if (late) { g.late += v; g.maxLate = Math.max(g.maxLate, E.daysBetween(due, hoje)); }
+      rows.push(r); shown.v += v; shown.n++;
     });
-    var list = Object.keys(map).map(function (k) { var g = map[k]; g.rows.sort(function (a, b) { return a.parcel.due < b.parcel.due ? -1 : a.parcel.due > b.parcel.due ? 1 : 0; }); return g; });
-    list.sort(function (a, b) { return b.maxLate - a.maxLate || b.open - a.open; });
-    return { list: list, all: all, hoje: hoje, win: win, months: months, shown: shown };
+    rows.sort(function (a, b) { return a.parcel.due < b.parcel.due ? -1 : a.parcel.due > b.parcel.due ? 1 : (custName(a.customerId) < custName(b.customerId) ? -1 : 1); });
+    return { rows: rows, all: all, hoje: hoje, win: win, months: months, shown: shown };
+  }
+  function rcRowHTML(r, hoje) {
+    var p = r.parcel, c = E.byId(S.customers, r.customerId), d = E.daysBetween(hoje, p.due), late = p.due < hoje, rec = E.recebido(p);
+    var wd = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'][new Date(p.due + 'T12:00:00').getDay()];
+    var when = late ? '<span class="bad-t">atrasada há ' + (-d) + ' ' + plural(-d, 'dia', 'dias') + '</span>' : d === 0 ? '<b>vence hoje</b>' : d === 1 ? 'vence amanhã' : 'em ' + d + ' dias';
+    return '<div class="rc-row' + (late ? ' late' : d <= rcWindow() ? ' soon' : '') + '"><div class="rc-date"><b>' + E.fdate(p.due).slice(0, 5) + '</b><small>' + wd + '</small></div>' +
+      '<div class="rc-main"><div class="rc-top"><button type="button" class="linkbtn rc-name" data-act="rc-open-cust" data-id="' + r.customerId + '">' + esc(c ? c.name : 'Cliente removido') + '</button><b class="rc-val">' + E.money(E.aberto(p)) + '</b></div>' +
+      '<small class="rc-meta">' + parcelTag(r) + ' · feira de ' + E.fdate(r.sale.date).slice(0, 5) + ' · ' + when + (rec > 0.004 ? ' · pago ' + E.money(rec) + ' de ' + E.money(p.amount) : '') + '</small>' +
+      '<div class="rc-btns">' + chargeBtn(r.sale, p) + '<button type="button" class="btn small" data-act="recv-parcel" data-sale="' + r.sale.id + '" data-parcel="' + p.id + '">Receber</button></div></div></div>';
   }
   function rcListHTML() {
-    var D = rcData(), st = rcState(), h = '';
-    if (!D.list.length) return '<div class="empty">' + (st.q ? 'Nenhum cliente encontrado.' : 'Nada a receber neste filtro.') + '</div>';
-    D.list.forEach(function (g) {
-      var open = !!st.open[g.id], name = g.c ? g.c.name : 'Cliente removido', next = g.rows.filter(function (r) { return r.parcel.due >= D.hoje; })[0];
-      var sub = g.rows.length + ' ' + plural(g.rows.length, 'parcela', 'parcelas') + (g.late > 0 ? ' · <span class="bad-t">' + E.money(g.late) + ' atrasado há ' + g.maxLate + ' d</span>' : ' · em dia') + (next ? ' · próxima ' + E.fdate(next.parcel.due).slice(0, 5) : '');
-      h += '<div class="item rc-cust"><button type="button" class="rc-head" data-act="rc-toggle" data-id="' + g.id + '" aria-expanded="' + open + '"><div class="head"><b>' + esc(name) + '</b><b>' + E.money(g.open) + '</b></div><small>' + sub + '</small></button>';
-      if (open) {
-        h += '<div class="prows">' + g.rows.map(function (r) {
-          var p = r.parcel, st2 = E.parcelStatus(p, D.hoje).map(function (x) { return badge(x.cls, x.text); }).join(' '), rec = E.recebido(p);
-          return '<div class="parcel"><div class="info"><b>' + E.money(E.aberto(p)) + '</b> <small>' + esc(p.label || 'Parcela') + ' · feira de ' + E.fdate(r.sale.date).slice(0, 5) + ' · vence ' + E.fdate(p.due) + '</small><br>' + st2 + (rec > 0.004 ? ' <small>de ' + E.money(p.amount) + ', recebido ' + E.money(rec) + '</small>' : '') +
-            '<div class="btns">' + chargeBtn(r.sale, p) + '<button class="btn small" data-act="recv-parcel" data-sale="' + r.sale.id + '" data-parcel="' + p.id + '">Receber</button></div></div></div>';
-        }).join('') + '</div>';
-        var lateRows = g.rows.filter(function (r) { return r.parcel.due < D.hoje; }), cobrar = lateRows.length ? lateRows : g.rows;
-        var txt = E.chargeAllText(S, g.id, cobrar, D.hoje);
-        h += '<div class="actions">' + (g.c && g.c.phone ? '<a class="btn small" target="_blank" rel="noopener" href="' + waLink(g.c.phone, txt) + '">Cobrar ' + (lateRows.length ? 'atrasadas' : 'tudo') + ' no WhatsApp</a>' : '<button type="button" class="btn small" data-act="rc-copy-all" data-id="' + g.id + '">Copiar cobrança de ' + (lateRows.length ? 'atrasadas' : 'tudo') + '</button>') +
-          '<button type="button" class="btn small ghost" data-act="rc-open-cust" data-id="' + g.id + '">Abrir cliente</button></div>' + ((!g.c || !g.c.phone) ? '<small class="muted">Sem telefone cadastrado: a mensagem é copiada para você colar.</small>' : '');
+    var D = rcData(), st = rcState();
+    if (!D.rows.length) return '<div class="empty">' + (st.q ? 'Nenhum cliente encontrado.' : 'Nada a receber neste filtro.') + '</div>';
+    var h = '', cur = null;
+    D.rows.forEach(function (r) {
+      var k = r.parcel.due.slice(0, 7);
+      if (k !== cur) {
+        cur = k; var mm = D.rows.filter(function (x) { return x.parcel.due.slice(0, 7) === k; }), tot = mm.reduce(function (a, x) { return a + E.aberto(x.parcel); }, 0);
+        h += '<div class="rc-month' + (k < D.hoje.slice(0, 7) ? ' late' : '') + '"><b>' + monthLabel(k) + '</b><span>' + mm.length + ' ' + plural(mm.length, 'parcela', 'parcelas') + ' · ' + E.money(tot) + '</span></div>';
       }
-      h += '</div>';
+      h += rcRowHTML(r, D.hoje);
     });
-    return '<div class="list">' + h + '</div>';
+    return h;
   }
-  var MES = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
-  function monthLabel(k) { return MES[+k.slice(5, 7) - 1] + '/' + k.slice(0, 4); }
-  function rcMonthsHTML(D) {
-    var keys = Object.keys(D.months).sort(), cur = D.hoje.slice(0, 7), st = rcState();
-    if (!keys.length) return '';
-    var max = Math.max.apply(null, keys.map(function (k) { return D.months[k].v; })) || 1;
-    return '<h3 style="margin:14px 0 6px">Projeção por mês</h3><div class="rc-months">' + keys.map(function (k) {
-      var m = D.months[k], late = k < cur, on = st.m === k;
-      return '<button type="button" class="rc-mon' + (on ? ' on' : '') + (late ? ' late' : '') + '" data-act="rc-month" data-m="' + k + '" aria-pressed="' + on + '"><span class="mn">' + monthLabel(k) + (late ? ' <i>atrasado</i>' : k === cur ? ' <i>este mês</i>' : '') + '</span><span class="ct">' + m.n + ' ' + plural(m.n, 'parcela', 'parcelas') + '</span><b>' + E.money(m.v) + '</b><span class="bar" style="width:' + Math.max(3, Math.round(m.v / max * 100)) + '%"></span></button>';
-    }).join('') + '</div><small class="muted">Toque em um mês para ver só as parcelas dele. Toque de novo para voltar a todos.</small>';
+  function rcSummaryHTML() {
+    var D = rcData(), st = rcState(), n = D.shown.n;
+    return '<b>' + E.money(D.shown.v) + '</b> em ' + n + ' ' + plural(n, 'parcela', 'parcelas') + (st.m ? ' de ' + monthLabel(st.m) : '') + ' · por vencimento';
   }
   function receberHTML() {
-    var D = rcData(), st = rcState(), a = D.all, nCli = D.list.length;
+    var D = rcData(), st = rcState(), a = D.all, keys = Object.keys(D.months).sort(), cur = D.hoje.slice(0, 7);
     var h = '<section class="card"><h2>Central de cobrança</h2><div class="kpis">' +
       '<div class="kpi"><b>' + E.money(a.open) + '</b><span>Total a receber</span></div>' +
       '<div class="kpi ' + (a.late > 0 ? 'bad' : 'ok') + '"><b>' + E.money(a.late) + '</b><span>Atrasado (' + a.lateN + ')</span></div>' +
       '<div class="kpi"><b>' + E.money(a.soon) + '</b><span>Vence em até ' + D.win + ' ' + plural(D.win, 'dia', 'dias') + ' (' + a.soonN + ')</span></div>' +
-      '<div class="kpi"><b>' + E.money(a.later) + '</b><span>A vencer depois (' + a.laterN + ')</span></div></div>';
-    if (a.late > 0) {
-      var lab = ['1 a 30 dias', '31 a 60 dias', '61 a 90 dias', 'mais de 90 dias'];
-      h += '<h3 style="margin:14px 0 4px">Atraso por faixa</h3><div class="lines">' + a.aging.map(function (v, i) { return v > 0 ? '<div class="line"><span>' + lab[i] + '</span><span>' + E.money(v) + '</span></div>' : ''; }).join('') + '</div>';
-    }
-    h += rcMonthsHTML(D) + '</section><section class="card"><h2>Quem me deve</h2>' +
-      '<div class="seg scroll" role="tablist" aria-label="Filtro" style="margin:0 0 10px">' + [['todas', 'Todas'], ['atrasadas', 'Atrasadas'], ['breve', 'Vencem em breve'], ['avencer', 'A vencer']].map(function (o) {
+      '<div class="kpi"><b>' + E.money(a.later) + '</b><span>A vencer depois (' + a.laterN + ')</span></div></div></section>' +
+      '<section class="card"><h2>Vencimentos</h2>' +
+      '<div class="rc-chips" role="group" aria-label="Mês de vencimento"><button type="button" class="rc-chip' + (!st.m ? ' on' : '') + '" data-act="rc-month" data-m="" aria-pressed="' + !st.m + '"><span>Todos</span><b>' + E.money(a.open) + '</b></button>' +
+      keys.map(function (k) { var m = D.months[k], on = st.m === k; return '<button type="button" class="rc-chip' + (on ? ' on' : '') + (k < cur ? ' late' : '') + '" data-act="rc-month" data-m="' + k + '" aria-pressed="' + on + '"><span>' + monthLabel(k) + '</span><b>' + E.money(m.v) + '</b><small>' + m.n + ' ' + plural(m.n, 'parcela', 'parcelas') + '</small></button>'; }).join('') + '</div>' +
+      '<div class="seg scroll" role="tablist" aria-label="Situação" style="margin:10px 0">' + [['todas', 'Todas'], ['atrasadas', 'Atrasadas'], ['breve', 'Vencem em breve'], ['avencer', 'A vencer']].map(function (o) {
         return '<button type="button" role="tab" aria-selected="' + (st.f === o[0]) + '" data-act="rc-filter" data-f="' + o[0] + '"' + (st.f === o[0] ? ' class="on"' : '') + '>' + o[1] + '</button>';
       }).join('') + '</div>' +
       '<div class="field"><label for="rc-q">Buscar cliente</label><input id="rc-q" type="search" autocomplete="off" placeholder="Nome ou telefone" value="' + esc(st.q) + '"></div>' +
-      (st.m ? '<div class="rc-sel"><span>Mês: <b>' + monthLabel(st.m) + '</b></span><button type="button" class="linkbtn under" data-act="rc-month" data-m="' + st.m + '">Ver todos os meses</button></div>' : '') +
-      '<p class="sub"><small>' + nCli + ' ' + plural(nCli, 'cliente', 'clientes') + ' · ' + D.shown.n + ' ' + plural(D.shown.n, 'parcela', 'parcelas') + ' · <b>' + E.money(D.shown.v) + '</b> · toque no cliente para ver as parcelas, cobrar e receber.</small></p>' +
-      '<div id="rcList">' + rcListHTML() + '</div></section>';
+      '<p class="sub rc-sum" id="rcSum"><small>' + rcSummaryHTML() + '</small></p>' +
+      '<div id="rcList" class="rc-list">' + rcListHTML() + '</div></section>';
+    if (a.late > 0) {
+      var lab = ['1 a 30 dias', '31 a 60 dias', '61 a 90 dias', 'mais de 90 dias'];
+      h += '<section class="card"><details><summary><b>Atraso por faixa</b></summary><div class="lines">' + a.aging.map(function (v, i) { return v > 0 ? '<div class="line"><span>' + lab[i] + '</span><span>' + E.money(v) + '</span></div>' : ''; }).join('') + '</div></details></section>';
+    }
     return h;
   }
   function dashReceberHTML(db) {
@@ -2899,8 +2899,6 @@
     if (act === 'new-prod') { ui.prod = newProdDraft(); go('cadastros', 'prod'); var pn = $('#p-name'); if (pn) { pn.scrollIntoView({ block: 'center' }); pn.focus(); } return; }
     if (act === 'rc-month') { var rm = rcState(); rm.m = rm.m === b.dataset.m ? '' : b.dataset.m; return render(); }
     if (act === 'rc-filter') { rcState().f = b.dataset.f; return render(); }
-    if (act === 'rc-toggle') { var rs = rcState(); rs.open[b.dataset.id] = !rs.open[b.dataset.id]; var rl = $('#rcList'); if (rl) rl.innerHTML = rcListHTML(); return; }
-    if (act === 'rc-copy-all') { var gd = rcData().list.filter(function (x) { return x.id === b.dataset.id; })[0]; if (!gd) return; var lr = gd.rows.filter(function (r) { return r.parcel.due < E.today(); }); return copyText(E.chargeAllText(S, gd.id, lr.length ? lr : gd.rows, E.today())); }
     if (act === 'rc-open-cust') { ui.custOpen = b.dataset.id; return go('clientes', null, true); }
     if (act === 'charge-copy') { var cs = E.byId(S.sales, b.dataset.sale), cp = cs && cs.parcels.filter(function (x) { return x.id === b.dataset.parcel; })[0]; if (cp) copyText(E.chargeText(S, { customerId: cs.customerId, sale: cs, parcel: cp }, E.today())); return; }
     if (act === 'msg-reset') { var mt = $('#st-msg'); if (mt) { mt.value = E.DEFAULT_CHARGE_MSG; var cp = $('#chPrev'); if (cp) cp.innerHTML = chargePreview(); } return; }
@@ -2988,7 +2986,7 @@
     if (t.dataset.due != null && t.dataset.due !== '') { ui.sale.dues[t.dataset.due] = t.value; return; }
     if (t.dataset.conf) { var cf = confState(); cf.counts[t.dataset.conf] = t.value; confSave(); var dd = E.derive(S), cp = prod(t.dataset.conf), cb = $('#cf-b-' + t.dataset.conf); if (cb && cp) cb.innerHTML = confBadgeHTML(cp, dd); var bar = $('#confBar'); if (bar) bar.innerHTML = confBarHTML(dd); return; }
     if (t.id === 'st-msg' || t.id === 'st-pix') { var cp2 = $('#chPrev'); if (cp2) cp2.innerHTML = chargePreview(); return; }
-    if (t.id === 'rc-q') { rcState().q = t.value; var rl2 = $('#rcList'); if (rl2) rl2.innerHTML = rcListHTML(); return; }
+    if (t.id === 'rc-q') { rcState().q = t.value; var rl2 = $('#rcList'); if (rl2) { rl2.innerHTML = rcListHTML(); $('#rcSum').innerHTML = '<small>' + rcSummaryHTML() + '</small>'; } return; }
     if (t.dataset.sie && ui.sItems) { ui.sItems.items[t.dataset.sie] = t.value; var sm = $('#siMsg'); if (sm) sm.innerHTML = siMsgHTML(); return; }
     if (t.dataset.item) { ui.sale.items[t.dataset.item] = Math.max(0, E.num(E.parseNum(t.value))); refreshSaleDyn(); return; }
     if (t.dataset.cmod) { ui.cust.modsStr[t.dataset.cmod] = t.value; return; }
