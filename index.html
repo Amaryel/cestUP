@@ -860,6 +860,11 @@ body[data-tab=painel] .wrap { max-width: 1360px; }
 }
 @media (max-width: 639px) { .dtab td.dd { white-space: normal; line-height: 1.25; } .dtab td.dd small { display: block; } }
 
+.erp-split { display: grid; gap: 6px; padding: 8px 10px 10px; margin: 0 0 8px; border: 1px dashed var(--line); border-radius: 10px; }
+.erp-split .sp { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+.erp-split .sp input { width: 72px; text-align: center; }
+.ok-t { color: var(--ok); } 
+
 </style>
 </head>
 <body>
@@ -3450,9 +3455,29 @@ body[data-tab=painel] .wrap { max-width: 1360px; }
   /* grupo com mistura padrão (ex.: arroz 6 kg + 6 kg): o tipo precisa ser escolhido na venda, para não baixar o estoque errado */
   function grpPending() {
     var pk = (ui.sale && ui.sale.grpPicked) || {};
-    return E.groupKeys(S).filter(function (k) { return E.groupMembers(S, k).length > 1 && E.detectGroup(S, k, E.defaultItems(S)) === 'mix' && !pk[k]; });
+    return E.groupKeys(S).filter(function (k) { return E.groupMembers(S, k).length > 1 && !pk[k]; });
   }
-  function grpPendingMsg() { return grpPending().map(function (k) { return 'Escolha o tipo de ' + groupLabel(k) + ' da cesta (ou "Misturar tipos").'; }); }
+  /* divisão de marcas dentro da venda: quantas cestas levam cada marca */
+  function splitOf(k) { var sp = (ui.sale.split = ui.sale.split || {}); return sp[k] || (sp[k] = {}); }
+  function splitCount(k, pid) { var n = parseInt(splitOf(k)[pid], 10); return isNaN(n) || n < 0 ? 0 : n; }
+  function splitSum(k) { return E.groupMembers(S, k).reduce(function (a, p) { return a + splitCount(k, p.id); }, 0); }
+  function applySplit(k) {
+    var tot = E.groupTotal(S, k), sum = splitSum(k);
+    E.groupMembers(S, k).forEach(function (p) { ui.sale.items[p.id] = sum > 0 ? E.round2(tot * splitCount(k, p.id) / sum * 1e4) / 1e4 : 0; });
+  }
+  function grpSplitBad() {
+    var g = (ui.sale && ui.sale.grp) || {}, q = Math.round(saleQty());
+    return E.groupKeys(S).filter(function (k) { return g[k] === 'split' && splitSum(k) !== q; });
+  }
+  function splitInput(t) {
+    var sx = t.dataset.split.split('|'); splitOf(sx[0])[sx[1]] = t.value.replace(/\D/g, ''); applySplit(sx[0]);
+    var ssm = $('#spsum-' + sx[0]); if (ssm) { ssm.textContent = 'Soma: ' + splitSum(sx[0]) + ' de ' + Math.round(saleQty()); ssm.className = splitSum(sx[0]) === Math.round(saleQty()) ? 'ok-t' : 'bad-t'; }
+    refreshSaleDyn();
+  }
+  function grpPendingMsg() {
+    return grpPending().map(function (k) { return 'Escolha a marca de ' + groupLabel(k) + ' desta venda (ou "Misturar tipos").'; })
+      .concat(grpSplitBad().map(function (k) { return 'Divisão de ' + groupLabel(k) + ': ' + splitSum(k) + ' de ' + Math.round(saleQty()) + ' cestas. A soma precisa fechar com a venda.'; }));
+  }
 
   /* última feira que o cliente comprou: as marcas escolhidas ficam anotadas (vêm das próprias vendas, então acompanham as trocas) */
   function lastSaleOf(cid) {
@@ -3497,7 +3522,12 @@ body[data-tab=painel] .wrap { max-width: 1360px; }
       var mode = d.grp[k] || 'mix', mem = E.groupMembers(S, k), pend = grpPending().indexOf(k) >= 0;
       h += '<div class="erp-gg' + (pend ? ' pend' : '') + '"><span>' + E.GROUPS[k] + ' <small>' + fin(E.groupTotal(S, k)) + ' ' + esc(E.groupUnit(S, k)) + ' por cesta</small></span>' +
         '<select data-grp="' + k + '" aria-label="Tipo de ' + groupLabel(k) + '">' + (pend ? '<option value="" selected disabled>Escolha o tipo…</option>' : '') + mem.map(function (p) { return '<option value="' + p.id + '"' + (!pend && mode === p.id ? ' selected' : '') + '>' + esc(p.name) + '</option>'; }).join('') +
-        '<option value="mix"' + (!pend && mode === 'mix' ? ' selected' : '') + '>Misturar tipos</option></select></div>';
+        '<option value="mix"' + (!pend && mode === 'mix' ? ' selected' : '') + '>Misturar tipos</option>' + (saleQty() >= 2 && mem.length > 1 ? '<option value="split"' + (!pend && mode === 'split' ? ' selected' : '') + '>Dividir entre marcas</option>' : '') + '</select></div>';
+      if (!pend && mode === 'split') {
+        h += '<div class="erp-split"><small>Quantas das ' + fin(Math.round(saleQty())) + ' cestas levam cada marca:</small>' + mem.map(function (p) {
+          return '<label class="sp"><span>' + esc(p.name) + ' <small>(estoque ' + fin(Math.max(0, stock[p.id])) + ' ' + esc(p.unit) + ')</small></span><input type="text" inputmode="numeric" data-split="' + k + '|' + p.id + '" value="' + (splitCount(k, p.id) || '') + '" placeholder="0" aria-label="Cestas com ' + esc(p.name) + '"></label>';
+        }).join('') + '<small class="' + (splitSum(k) === Math.round(saleQty()) ? 'ok-t' : 'bad-t') + '" id="spsum-' + k + '">Soma: ' + splitSum(k) + ' de ' + Math.round(saleQty()) + '</small></div>';
+      }
       mem.forEach(function (p) { shown[p.id] = 1; if (!pend && (mode === 'mix' || mode === p.id)) h += saleItemRowHTML(p, d, stock); });
     });
     S.products.forEach(function (p) {
@@ -3785,7 +3815,8 @@ body[data-tab=painel] .wrap { max-width: 1360px; }
   /* resumo do estoque no título da seção "Itens da cesta" */
   function saleStatusHTML() {
     var chk = E.checkSale(S, saleQty(), ui.sale.items), gp = grpPending();
-    if (gp.length) return badge('bad', 'Escolha o tipo de ' + groupLabel(gp[0]));
+    if (gp.length) return badge('bad', 'Escolha a marca de ' + groupLabel(gp[0]));
+    if (grpSplitBad().length) return badge('bad', 'Feche a divisão de ' + groupLabel(grpSplitBad()[0]));
     if (!chk.errors.length) return badge('ok', 'Estoque ok');
     return badge('bad', chk.errors.length + ' ' + plural(chk.errors.length, 'ajuste', 'ajustes'));
   }
@@ -5828,6 +5859,7 @@ body[data-tab=painel] .wrap { max-width: 1360px; }
       var pv = E.parseNum(t.value); if (!isNaN(pv) && pv > 0 && pv <= pd.max + 0.004) { pd.total = E.round2(pv); var pt = $('#pay-title'), pk = $('#payPick'); if (pt) pt.textContent = 'Receber ' + E.money(pd.total); if (pk) pk.innerHTML = payPickerHTML('dlg', pd.total); }
       var ph = $('#pay-amt-h'); if (ph) ph.textContent = payAmtHelp(pd); return;
     }
+    if (t.dataset.split) return splitInput(t);
     if (t.dataset.pay) {
       var ps = payScope(t.dataset.scope); if (!ps) return;
       ps.payPix = t.value; var pr = $('#pay-rest-' + t.dataset.scope); if (pr) pr.textContent = payRestText(Number(t.dataset.total), ps); return;
@@ -5874,7 +5906,10 @@ body[data-tab=painel] .wrap { max-width: 1360px; }
     if (t.dataset.plan) {
       var np = Object.assign({}, S.settings.plan || {}); np[t.dataset.plan] = t.value.trim(); S.settings.plan = np; commit(); return;
     }
-    if (t.dataset.grp) { if (!t.value) return; ui.sale.grp = ui.sale.grp || {}; ui.sale.grp[t.dataset.grp] = t.value; (ui.sale.grpPicked = ui.sale.grpPicked || {})[t.dataset.grp] = true; E.setGroupMode(S, t.dataset.grp, t.value, ui.sale.items); return refreshSaleItems(); }
+    if (t.dataset.grp) { if (!t.value) return; ui.sale.grp = ui.sale.grp || {}; ui.sale.grp[t.dataset.grp] = t.value; (ui.sale.grpPicked = ui.sale.grpPicked || {})[t.dataset.grp] = true;
+      if (t.value === 'split') { var sk = t.dataset.grp, sps = splitOf(sk), mm = E.groupMembers(S, sk); if (!splitSum(sk)) sps[mm[0].id] = String(Math.max(1, Math.round(saleQty()))); applySplit(sk); } else E.setGroupMode(S, t.dataset.grp, t.value, ui.sale.items);
+      return refreshSaleItems(); }
+    if (t.dataset.split) return splitInput(t);
     if (!t.dataset.bind) return;
     var path = t.dataset.bind;
     setPath(path, t.type === 'checkbox' ? t.checked : t.value);
@@ -5882,7 +5917,7 @@ body[data-tab=painel] .wrap { max-width: 1360px; }
       var c = E.byId(S.customers, t.value);
       ui.sale.items = E.buildSaleItems(S, c, null); ui.sale.lastFrom = '';
       var lb = c ? applyLastBasket(ui.sale.items, c.id) : { picked: {}, date: '' };
-      ui.sale.grp = detectGrps(ui.sale.items); ui.sale.grpPicked = {}; Object.keys(ui.sale.grp).forEach(function (k) { if (ui.sale.grp[k] !== 'mix' || lb.picked[k]) ui.sale.grpPicked[k] = true; });
+      ui.sale.grp = detectGrps(ui.sale.items); ui.sale.grpPicked = {}; Object.keys(ui.sale.grp).forEach(function (k) { if (lb.picked[k]) ui.sale.grpPicked[k] = true; });
       if (lb.date) ui.sale.lastFrom = lb.date;
       var nb = $('#newNameBox'); if (nb) nb.hidden = !!t.value;
       refreshSaleItems();

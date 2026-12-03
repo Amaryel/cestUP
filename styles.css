@@ -839,3 +839,8 @@ body[data-tab=painel] .wrap { max-width: 1360px; }
   .dtab td.act .btn.small { min-height: 40px; padding: 6px 14px; white-space: nowrap; }
 }
 @media (max-width: 639px) { .dtab td.dd { white-space: normal; line-height: 1.25; } .dtab td.dd small { display: block; } }
+
+.erp-split { display: grid; gap: 6px; padding: 8px 10px 10px; margin: 0 0 8px; border: 1px dashed var(--line); border-radius: 10px; }
+.erp-split .sp { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+.erp-split .sp input { width: 72px; text-align: center; }
+.ok-t { color: var(--ok); } 
