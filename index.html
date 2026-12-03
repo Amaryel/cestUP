@@ -1564,12 +1564,17 @@ body[data-tab=painel] .wrap { max-width: 1360px; }
     v = round2(v);
     return { splits: [{ method: 'pix', amount: v }, { method: 'dinheiro', amount: round2(total - v) }] };
   }
-  function receiveParcel(p, date, splits) {
-    var open = aberto(p), list = splits && splits.length ? splits : [{ amount: open }];
+  /* recebe a parcela inteira ou só uma parte (amount): o restante continua em aberto */
+  function receiveParcel(p, date, splits, amount) {
+    var open = aberto(p), amt = amount == null ? open : round2(Math.min(open, num(amount)));
+    if (!(amt > 0.004)) return 0;
+    var list = splits && splits.length ? splits : [{ amount: amt }];
     var sum = list.reduce(function (a, x) { return a + x.amount; }, 0);
-    if (Math.abs(sum - open) > 0.01) list = [{ amount: open }];
+    if (Math.abs(sum - amt) > 0.01) list = [{ amount: amt }];
     list.forEach(function (x) { addPay(p, x.amount, date, x.method); });
-    p.paid = true; p.received = p.amount;
+    p.received = round2(num(p.received) + amt);
+    if (p.received >= num(p.amount) - 0.004) { p.received = p.amount; p.paid = true; }
+    return amt;
   }
   function undoParcel(p) { p.paid = false; p.received = 0; p.pays = []; }
   /* recebimentos de uma parcela, cada um com data. Parcelas antigas, sem data guardada, usam uma data estimada. */
@@ -3638,7 +3643,7 @@ body[data-tab=painel] .wrap { max-width: 1360px; }
   }
 
   function openPay(cfg) {
-    ui.payDlg = { kind: cfg.kind, saleId: cfg.saleId, parcelId: cfg.parcelId, customerId: cfg.customerId, billId: cfg.billId, total: E.round2(cfg.total), title: cfg.title, payMode: lastPayMode(), payPix: '', from: 'caixa', err: '' };
+    ui.payDlg = { kind: cfg.kind, saleId: cfg.saleId, parcelId: cfg.parcelId, customerId: cfg.customerId, billId: cfg.billId, total: E.round2(cfg.total), max: E.round2(cfg.total), amt: fin(E.round2(cfg.total)), title: cfg.title, payMode: lastPayMode(), payPix: '', from: 'caixa', err: '' };
     renderPay();
     var f = document.querySelector('#payModal [data-act="pay-ok"]'); if (f) f.focus();
   }
@@ -3650,13 +3655,27 @@ body[data-tab=painel] .wrap { max-width: 1360px; }
     root.hidden = false; document.body.classList.add('modal-open');
     root.innerHTML = '<div class="scrim" data-act="pay-cancel"></div><div class="sheet" role="dialog" aria-modal="true" aria-labelledby="pay-title">' +
       '<h2 id="pay-title">' + (d.kind === 'bill' ? 'Pagar ' : 'Receber ') + E.money(d.total) + '</h2><p class="sub">' + esc(d.title) + '</p>' +
-      '<div class="field"><label>Como foi pago?</label>' + payPickerHTML('dlg', d.total) + '</div>' +
+      (d.kind === 'parcel' ? '<div class="field"><label for="pay-amt">Valor recebido agora (R$)</label><input id="pay-amt" type="text" inputmode="decimal" autocomplete="off" data-payamt="1" value="' + esc(d.amt) + '"><small id="pay-amt-h">' + payAmtHelp(d) + '</small>' +
+        '<div class="actions" style="margin-top:6px"><button type="button" class="btn small ghost" data-act="pay-full">Receber tudo (' + E.money(d.max) + ')</button></div></div>' : '') +
+      '<div class="field"><label>Como foi pago?</label><div id="payPick">' + payPickerHTML('dlg', d.total) + '</div></div>' +
       (d.kind === 'bill' ? '<div class="field"><label id="pfrom-l">De onde saiu o dinheiro?</label><div class="seg" role="radiogroup" aria-labelledby="pfrom-l" style="margin:0">' + [['caixa', 'Caixa da feira'], ['pessoal', 'Meu bolso']].map(function (m) { return '<button type="button" role="radio" aria-checked="' + (d.from === m[0]) + '" data-act="pay-from" data-m="' + m[0] + '">' + m[1] + '</button>'; }).join('') + '</div><small>Do caixa da feira diminui o caixa. Do seu bolso, não.</small></div>' : '') +
       (d.err ? '<div class="msg bad" role="alert">' + esc(d.err) + '</div>' : '') +
       '<div class="actions"><button type="button" class="btn big" data-act="pay-ok">' + (d.kind === 'bill' ? 'Confirmar pagamento' : 'Confirmar recebimento') + '</button><button type="button" class="btn ghost" data-act="pay-cancel">Cancelar</button></div></div>';
   }
+  function payAmtHelp(d) {
+    var v = E.parseNum(d.amt);
+    if (isNaN(v) || v <= 0) return 'Digite quanto o cliente pagou.';
+    if (v > d.max + 0.004) return 'Maior que o valor em aberto (' + E.money(d.max) + ').';
+    return v >= d.max - 0.004 ? 'Quita a parcela.' : 'Pagamento parcial: continuam em aberto ' + E.money(E.round2(d.max - v)) + ', no mesmo vencimento.';
+  }
   function confirmPay() {
     var d = ui.payDlg, rcptEntries = null; if (!d) return;
+    if (d.kind === 'parcel') {
+      var av = E.parseNum(d.amt);
+      if (isNaN(av) || av <= 0) { d.err = 'Informe o valor recebido.'; return renderPay(); }
+      if (av > d.max + 0.004) { d.err = 'O valor é maior que o que está em aberto (' + E.money(d.max) + ').'; return renderPay(); }
+      d.total = E.round2(av);
+    }
     var sp = E.splitPay(d.total, d.payMode, d.payPix);
     if (sp.error) { d.err = sp.error; return renderPay(); }
     rememberPayMode(d.payMode);
@@ -3667,8 +3686,8 @@ body[data-tab=painel] .wrap { max-width: 1360px; }
     } else if (d.kind === 'parcel') {
       var sale = E.byId(S.sales, d.saleId), p = sale && E.byId(sale.parcels, d.parcelId);
       if (!p) return closePay();
-      E.receiveParcel(p, E.today(), sp.splits);
-      toast('Recebimento registrado.');
+      E.receiveParcel(p, E.today(), sp.splits, d.total);
+      toast(E.isOpen(p) ? 'Recebimento parcial registrado. Falta ' + E.money(E.aberto(p)) + '.' : 'Recebimento registrado.');
       rcptEntries = sp.splits.map(function (x) { return { saleId: sale.id, parcelId: p.id, amount: x.amount, method: x.method, date: E.today() }; });
     } else {
       var r = E.receiveForCustomer(S, d.customerId, d.total, E.today(), sp.splits);
@@ -5537,6 +5556,7 @@ body[data-tab=painel] .wrap { max-width: 1360px; }
       var pw = $('#g-pass'), show = pw.type === 'password'; pw.type = show ? 'text' : 'password';
       b.textContent = show ? 'Ocultar' : 'Mostrar'; b.setAttribute('aria-pressed', String(show)); return;
     }
+    if (act === 'pay-full') { if (ui.payDlg) { ui.payDlg.amt = fin(ui.payDlg.max); ui.payDlg.total = ui.payDlg.max; ui.payDlg.err = ''; renderPay(); } return; }
     if (act === 'pay-from') { if (ui.payDlg) { ui.payDlg.from = b.dataset.m; renderPay(); } return; }
     if (act === 'pay-bill') { var bl = E.byId(S.payables, b.dataset.id); if (bl) openPay({ kind: 'bill', billId: bl.id, total: E.billOpen(bl), title: bl.desc }); return; }
     if (act === 'undo-bill') { var bu = E.byId(S.payables, b.dataset.id); if (bu) { E.undoBill(bu); toast('Pagamento desfeito.'); commit(); } return; }
@@ -5785,6 +5805,11 @@ body[data-tab=painel] .wrap { max-width: 1360px; }
       var box = t.dataset.search === 'cad' ? $('#cadList') : $('#stockList');
       if (box) box.innerHTML = t.dataset.search === 'cad' ? cadProdListHTML(ui.prodQ, E.derive(S)) : ui.stockListFn(ui.prodQ);
       return;
+    }
+    if (t.dataset.payamt) {
+      var pd = ui.payDlg; if (!pd) return; pd.amt = t.value; pd.err = '';
+      var pv = E.parseNum(t.value); if (!isNaN(pv) && pv > 0 && pv <= pd.max + 0.004) { pd.total = E.round2(pv); var pt = $('#pay-title'), pk = $('#payPick'); if (pt) pt.textContent = 'Receber ' + E.money(pd.total); if (pk) pk.innerHTML = payPickerHTML('dlg', pd.total); }
+      var ph = $('#pay-amt-h'); if (ph) ph.textContent = payAmtHelp(pd); return;
     }
     if (t.dataset.pay) {
       var ps = payScope(t.dataset.scope); if (!ps) return;

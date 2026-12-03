@@ -689,12 +689,17 @@
     v = round2(v);
     return { splits: [{ method: 'pix', amount: v }, { method: 'dinheiro', amount: round2(total - v) }] };
   }
-  function receiveParcel(p, date, splits) {
-    var open = aberto(p), list = splits && splits.length ? splits : [{ amount: open }];
+  /* recebe a parcela inteira ou só uma parte (amount): o restante continua em aberto */
+  function receiveParcel(p, date, splits, amount) {
+    var open = aberto(p), amt = amount == null ? open : round2(Math.min(open, num(amount)));
+    if (!(amt > 0.004)) return 0;
+    var list = splits && splits.length ? splits : [{ amount: amt }];
     var sum = list.reduce(function (a, x) { return a + x.amount; }, 0);
-    if (Math.abs(sum - open) > 0.01) list = [{ amount: open }];
+    if (Math.abs(sum - amt) > 0.01) list = [{ amount: amt }];
     list.forEach(function (x) { addPay(p, x.amount, date, x.method); });
-    p.paid = true; p.received = p.amount;
+    p.received = round2(num(p.received) + amt);
+    if (p.received >= num(p.amount) - 0.004) { p.received = p.amount; p.paid = true; }
+    return amt;
   }
   function undoParcel(p) { p.paid = false; p.received = 0; p.pays = []; }
   /* recebimentos de uma parcela, cada um com data. Parcelas antigas, sem data guardada, usam uma data estimada. */

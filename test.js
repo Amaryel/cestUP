@@ -682,6 +682,20 @@ eq('migração idempotente', JSON.stringify(E.migrate(JSON.parse(JSON.stringify(
   w.settings.notifyDays = 0; eq('0 dias desliga o aviso', E.alerts(w, E.derive(w), '2026-11-29').soon, null);
 }
 
+// recebimento parcial de parcela
+{
+  const ok = (l, c) => eq(l, !!c, true);
+  const p = { id: 'px', amount: 170, due: '2026-12-20', paid: false, received: 0, pays: [] };
+  const got = E.receiveParcel(p, '2026-12-03', [{ method: 'pix', amount: 50 }], 50);
+  ok('parcial: recebe 50 de 170', got === 50 && E.recebido(p) === 50 && E.aberto(p) === 120 && E.isOpen(p) && !p.paid);
+  ok('parcial: guarda data e forma', p.pays.length === 1 && p.pays[0].method === 'pix' && p.pays[0].date === '2026-12-03');
+  E.receiveParcel(p, '2026-12-10', null, 200);
+  ok('parcial: valor acima do aberto fica limitado e quita', E.aberto(p) === 0 && p.paid && p.received === 170 && p.pays.length === 2 && p.pays[1].amount === 120);
+  ok('parcial: sem valor em aberto não faz nada', E.receiveParcel(p, '2026-12-11', null, 10) === 0 && p.pays.length === 2);
+  const q = { id: 'py', amount: 100, due: '2026-12-20', paid: false, received: 0, pays: [] };
+  E.receiveParcel(q, '2026-12-03');
+  ok('receber sem valor continua quitando tudo', E.aberto(q) === 0 && q.paid);
+}
 }
 console.log(fails ? '\n' + fails + ' FALHA(S)' : '\nTODOS OS TESTES PASSARAM');
 process.exit(fails ? 1 : 0);
