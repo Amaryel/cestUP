@@ -597,7 +597,7 @@
     var hoje = E.today(), next = E.nextParcels(S, 8), h = '<section class="card"><div class="chead"><h2>Próximos recebimentos</h2><button type="button" class="linkbtn under" data-act="go" data-tab="contas" data-sub="receber">Ver todos</button></div>';
     if (!next.length) return h + '<div class="empty">Nenhuma parcela em aberto.</div></section>';
     return h + '<div class="tscroll"><table class="dtab"><thead><tr><th>Vence</th><th>Cliente</th><th class="hm">Parcela</th><th class="num">Valor</th><th></th></tr></thead><tbody>' + next.map(function (r) {
-      return '<tr><td><b>' + E.fdate(r.parcel.due).slice(0, 5) + '</b><br><small>' + dueTxt(r.parcel.due, hoje) + '</small></td><td>' + esc(custName(r.customerId)) + '</td><td class="hm"><small>' + esc(parcelTag(r)) + ' · feira ' + E.fdate(r.sale.date).slice(0, 5) + '</small></td><td class="num"><b>' + E.money(E.aberto(r.parcel)) + '</b></td>' +
+      return '<tr><td class="dd"><b>' + E.fdate(r.parcel.due).slice(0, 5) + '</b><br><small>' + dueTxt(r.parcel.due, hoje) + '</small></td><td class="cl">' + esc(custName(r.customerId)) + '</td><td class="hm"><small>' + esc(parcelTag(r)) + ' · feira ' + E.fdate(r.sale.date).slice(0, 5) + '</small></td><td class="num"><b>' + E.money(E.aberto(r.parcel)) + '</b></td>' +
         '<td class="act"><span class="btns">' + chargeBtn(r.sale, r.parcel) + '<button type="button" class="btn small" data-act="recv-parcel" data-sale="' + r.sale.id + '" data-parcel="' + r.parcel.id + '">Receber</button></span></td></tr>';
     }).join('') + '</tbody></table></div></section>';
   }
@@ -606,7 +606,7 @@
     var h = '<section class="card"><div class="chead"><h2>Próximos pagamentos</h2><button type="button" class="linkbtn under" data-act="go" data-tab="contas" data-sub="pagar">Ver todos</button></div>';
     if (!bills.length) return h + '<div class="empty">Nenhuma conta a pagar em aberto.</div></section>';
     return h + '<div class="tscroll"><table class="dtab"><thead><tr><th>Vence</th><th>Conta</th><th class="num">Valor</th><th></th></tr></thead><tbody>' + bills.map(function (b) {
-      return '<tr><td><b>' + E.fdate(b.due).slice(0, 5) + '</b><br><small>' + dueTxt(b.due, hoje).replace('atrasada', 'vencida') + '</small></td><td>' + esc(b.desc || 'Conta') + (b.supplierId ? '<br><small>' + esc(supName(b.supplierId)) + '</small>' : '') + '</td><td class="num"><b>' + E.money(E.billOpen(b)) + '</b></td>' +
+      return '<tr><td class="dd"><b>' + E.fdate(b.due).slice(0, 5) + '</b><br><small>' + dueTxt(b.due, hoje).replace('atrasada', 'vencida') + '</small></td><td class="cl">' + esc(b.desc || 'Conta') + (b.supplierId ? '<br><small>' + esc(supName(b.supplierId)) + '</small>' : '') + '</td><td class="num"><b>' + E.money(E.billOpen(b)) + '</b></td>' +
         '<td class="act"><button type="button" class="btn small" data-act="pay-bill" data-id="' + b.id + '">Pagar</button></td></tr>';
     }).join('') + '</tbody></table></div></section>';
   }
@@ -616,7 +616,7 @@
     if (!rows.length) return h + '<div class="empty">Nenhuma venda registrada.</div></section>';
     return h + '<div class="tscroll"><table class="dtab"><thead><tr><th>Data</th><th>Cliente</th><th class="hm num">Cestas</th><th class="num">Total</th><th class="hm num">Lucro</th><th>Situação</th></tr></thead><tbody>' + rows.map(function (x) {
       var open = (x.parcels || []).reduce(function (a, p) { return a + E.aberto(p); }, 0), pr = E.saleProfit(x);
-      return '<tr><td>' + E.fdate(x.date).slice(0, 5) + '</td><td>' + esc(custName(x.customerId)) + '</td><td class="hm num">' + fin(x.qty) + '</td><td class="num"><b>' + E.money(E.saleTotal(x)) + '</b></td><td class="hm num" style="color:' + (pr < 0 ? 'var(--bad)' : 'var(--ok)') + '">' + E.money(pr) + '</td><td>' + (open > 0.004 ? badge('warn', 'Falta ' + E.money(open)) : badge('ok', 'Paga')) + '</td></tr>';
+      return '<tr><td class="dd"><b>' + E.fdate(x.date).slice(0, 5) + '</b></td><td class="cl">' + esc(custName(x.customerId)) + '</td><td class="hm num">' + fin(x.qty) + '</td><td class="num"><b>' + E.money(E.saleTotal(x)) + '</b></td><td class="hm num" style="color:' + (pr < 0 ? 'var(--bad)' : 'var(--ok)') + '">' + E.money(pr) + '</td><td class="st">' + (open > 0.004 ? badge('warn', 'Falta ' + E.money(open)) : badge('ok', 'Paga')) + '</td></tr>';
     }).join('') + '</tbody></table></div></section>';
   }
   function dashCestaHTML() {

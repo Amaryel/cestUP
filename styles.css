@@ -820,5 +820,22 @@ body[data-tab=painel] .wrap { max-width: 1360px; }
 .dtab td.act { text-align: right; }
 .dtab td.act .btns { display: inline-flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
 .dtab .btn.small { min-height: 36px; padding: 4px 10px; font-size: .85rem; }
-@media (max-width: 639px) { .dtab .hm { display: none; } .dtab td.act .btns { flex-direction: column; align-items: stretch; } }
+
 @media (min-width: 1100px) { .dash .chart .bars { height: 210px; } }
+
+/* tabelas do painel no celular: cada linha vira um bloco legível */
+.dtab .dd { white-space: nowrap; }
+@media (max-width: 639px) {
+  .dtab .hm, .dtab thead { display: none; }
+  .dtab, .dtab tbody { display: block; }
+  .dtab tr { display: grid; grid-template-columns: 76px minmax(0, 1fr) auto; grid-template-areas: 'd c n' 'd a a'; column-gap: 12px; row-gap: 8px; padding: 12px 0; border-bottom: 1px solid var(--line); }
+  .dtab tbody tr:last-child { border-bottom: 0; }
+  .dtab td { display: block; padding: 0; border: 0; min-width: 0; }
+  .dtab td.dd { grid-area: d; }
+  .dtab td.cl { grid-area: c; font-weight: 600; overflow-wrap: anywhere; }
+  .dtab td.num { grid-area: n; align-self: start; }
+  .dtab td.act, .dtab td.st { grid-area: a; text-align: left; }
+  .dtab td.act .btns { display: flex; flex-direction: row; flex-wrap: wrap; justify-content: flex-start; gap: 8px; }
+  .dtab td.act .btn.small { min-height: 40px; padding: 6px 14px; white-space: nowrap; }
+}
+@media (max-width: 639px) { .dtab td.dd { white-space: normal; line-height: 1.25; } .dtab td.dd small { display: block; } }
