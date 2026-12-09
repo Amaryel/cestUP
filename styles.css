@@ -1042,3 +1042,14 @@ body[data-tab=clientes] .grid.two .big { font-size: 1.5rem; }
 .md { margin-top: 14px; }
 .top-actions { margin-left: 12px; }
 .srow-body { padding: 4px 2px 12px; display: grid; gap: 8px; } .srow-body .line { padding: 6px 0; }
+/* caixas de informação vivas: levam à operação que gerou o número */
+button.kpi.link, button.zr.link, button.cf-row.link { font: inherit; color: inherit; text-align: left; cursor: pointer; width: 100%; }
+button.kpi.link { position: relative; display: block; }
+button.kpi.link::after { content: "›"; position: absolute; right: 10px; top: 8px; color: var(--muted); font-size: 1.2rem; line-height: 1; }
+button.kpi.link:hover, button.kpi.link:focus-visible { border-color: var(--brand); }
+button.zr.link, button.cf-row.link { background: transparent; border: 0; border-bottom: 1px solid var(--line); padding: 9px 0; }
+button.zr.link:hover, button.cf-row.link:hover { background: var(--surface2); }
+.big.linkbtn { display: block; text-align: left; background: none; border: 0; padding: 0; font: inherit; font-weight: 740; cursor: pointer; color: inherit; }
+.flash { animation: flashbg 1.6s ease-out; }
+@keyframes flashbg { 0% { background: color-mix(in srgb, var(--brand) 18%, transparent); } 100% { background: transparent; } }
+@media (prefers-reduced-motion: reduce) { .flash { animation: none; } }
