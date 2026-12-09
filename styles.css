@@ -896,3 +896,23 @@ input, select, textarea { border-width: 1px; border-color: var(--line-strong); }
 .card.hero { padding: 18px; }
 .dt b { font-size: clamp(1.05rem, 3.6vw, 1.3rem); }
 .dt { border-left-width: 3px; padding: 12px; }
+
+/* ---------- tipografia executiva: títulos em serifa clássica, texto em sans-serif ---------- */
+:root { --serif: "Times New Roman", Times, "Liberation Serif", Georgia, serif; }
+h1, .phead h1, .card > h2, .card h2, .side-brand b, .crumb b { font-family: var(--serif); letter-spacing: 0; }
+.phead h1 { font-size: 1.6rem; font-weight: 700; }
+.card > h2, .card h2 { font-size: 1.12rem; font-weight: 700; }
+.kpi b, .dt b, .big { font-variant-numeric: tabular-nums; }
+
+/* menu lateral enxuto: cabe sem rolagem */
+@media (min-width: 900px) {
+  .side-brand small { display: none; }
+  .side-brand svg, .side-brand img { width: 32px; height: 32px; border-radius: 6px; }
+  .side-brand b { font-size: 1.25rem; font-weight: 700; }
+  nav.tabs { gap: 1px; }
+  nav.tabs button.so { min-height: 36px; padding: 6px 12px; gap: 10px; border-radius: 4px; font-size: .92rem; font-weight: 500; }
+  nav.tabs button.so svg { width: 18px; height: 18px; }
+  nav.tabs button.so[aria-current=page] { background: var(--brand-soft); color: var(--brand); font-weight: 650; box-shadow: inset 3px 0 0 var(--brand); }
+  .nav-group { margin: 16px 12px 4px; font-size: .72rem; font-weight: 650; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+  .nav-group:first-child { margin-top: 4px; }
+}
