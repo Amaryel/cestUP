@@ -164,6 +164,7 @@
         items: (Array.isArray(pu.items) ? pu.items : []).map(function (it) { return { pid: it.pid, qty: num(it.qty), total: round2(it.total) }; })
       };
       if (pu.paidFrom === 'pessoal') o.paidFrom = 'pessoal';
+      if (METHODS[pu.method]) o.method = pu.method;
       if (pu.payableId) o.payableId = String(pu.payableId);
       return o;
     });
@@ -1195,6 +1196,22 @@
     return { supply: supply, pocket: pocket, pocketBuy: round2(pBuy), pocketBills: round2(pBills), pocketExpenses: pExp, entradas: entradas, saidas: saidas, contributed: round2(contrib), received: round2(inn), receivedBy: { pix: round2(inBy.pix), dinheiro: round2(inBy.dinheiro), outro: round2(inBy.outro) }, reinvested: reinvested, bills: round2(billsOther), expenses: round2(exp), withdrawn: round2(wd), out: out, balance: round2(inn + contrib - out) };
   }
 
+  /* Saldo do caixa separado por forma (Pix / dinheiro). Suprimento pago do bolso entra e sai no mesmo ato, então não pesa aqui.
+     O que não tem forma informada fica em "outro"; a soma das três é igual a cashflow().balance. */
+  function cashByMethod(state, hoje) {
+    var m = { pix: { in: 0, out: 0 }, dinheiro: { in: 0, out: 0 }, outro: { in: 0, out: 0 } };
+    function k(x) { return METHODS[x] ? x : 'outro'; }
+    allParcels(state).forEach(function (r) { paysOf(r.sale, r.parcel, hoje).forEach(function (x) { m[k(x.method)].in += x.amount; }); });
+    (state.contributions || []).forEach(function (w) { m[k(w.method)].in += w.amount; });
+    (state.purchases || []).forEach(function (pu) { if (!pu.payableId && pu.paidFrom !== 'pessoal') m[k(pu.method)].out += purchaseTotal(pu); });
+    (state.payables || []).forEach(function (b) { (b.pays || []).forEach(function (x) { if (x.from !== 'pessoal') m[k(x.method)].out += x.amount; }); });
+    (state.expenses || []).forEach(function (x) { if (x.from !== 'pessoal') m[k(x.method)].out += x.amount; });
+    (state.withdrawals || []).forEach(function (w) { m[k(w.method)].out += w.amount; });
+    var r = { balance: 0 };
+    ['pix', 'dinheiro', 'outro'].forEach(function (q) { r[q] = { in: round2(m[q].in), out: round2(m[q].out), balance: round2(m[q].in - m[q].out) }; r.balance = round2(r.balance + r[q].balance); });
+    return r;
+  }
+
   /* Extrato do caixa: cada entrada e saída, na ordem, com o saldo corrente. O saldo final é o mesmo de cashflow().balance. */
   function cashLedger(state, hoje) {
     hoje = hoje || today();
@@ -1656,7 +1673,7 @@
     replenish: replenish, lastSupplier: lastSupplier,
     recebido: recebido, aberto: aberto, isOpen: isOpen, isOverdue: isOverdue, allParcels: allParcels,
     customerBalance: customerBalance, lateSummary: lateSummary, receiveForCustomer: receiveForCustomer,
-    receiveParcel: receiveParcel, billPaid: billPaid, billOpen: billOpen, billIsOpen: billIsOpen, payBill: payBill, payBillSplit: payBillSplit, undoBill: undoBill, billStatus: billStatus, payablesSummary: payablesSummary, cashflow: cashflow, cashLedger: cashLedger, ownerCapital: ownerCapital, expensesSummary: expensesSummary, EXPENSE_CATS: EXPENSE_CATS, purchaseTotal: purchaseTotal, shoppingPlan: shoppingPlan, paysOf: paysOf, splitPay: splitPay, methodName: methodName, METHODS: METHODS, undoParcel: undoParcel, parcelStatus: parcelStatus, buildParcels: buildParcels,
+    receiveParcel: receiveParcel, billPaid: billPaid, billOpen: billOpen, billIsOpen: billIsOpen, payBill: payBill, payBillSplit: payBillSplit, undoBill: undoBill, billStatus: billStatus, payablesSummary: payablesSummary, cashflow: cashflow, cashLedger: cashLedger, cashByMethod: cashByMethod, ownerCapital: ownerCapital, expensesSummary: expensesSummary, EXPENSE_CATS: EXPENSE_CATS, purchaseTotal: purchaseTotal, shoppingPlan: shoppingPlan, paysOf: paysOf, splitPay: splitPay, methodName: methodName, METHODS: METHODS, undoParcel: undoParcel, parcelStatus: parcelStatus, buildParcels: buildParcels,
     isRice: isRice, GROUPS: GROUPS, groupMembers: groupMembers, groupReq: groupReq, groupKeys: groupKeys, groupTotal: groupTotal, groupUnit: groupUnit, detectGroup: detectGroup, setGroupMode: setGroupMode, buildSaleItems: buildSaleItems, diffMods: diffMods, checkSale: checkSale, makeSale: makeSale,
     saleTotal: saleTotal, saleProfit: saleProfit, cash: cash, monthlyFlow: monthlyFlow, nextParcels: nextParcels,
     receiptPdf: receiptPdf, listPdf: listPdf, receiptTitle: receiptTitle, receiptLabel: receiptLabel, receiptRows: receiptRows, parseDoc: parseDoc, editSale: editSale, changeSaleItems: changeSaleItems, investmentReturn: investmentReturn, dueSoon: dueSoon, chargeAllText: chargeAllText, chargeText: chargeText, DEFAULT_CHARGE_MSG: DEFAULT_CHARGE_MSG, saveCount: saveCount, saleCounted: saleCounted, baselines: baselines, STANDARD: STANDARD, planStandard: planStandard, applyStandard: applyStandard, replanOpen: replanOpen, saleReceipt: saleReceipt, baixaReceipt: baixaReceipt, receiptText: receiptText, parcelLabels: parcelLabels,

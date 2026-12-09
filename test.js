@@ -264,6 +264,10 @@ eq('migração idempotente', JSON.stringify(E.migrate(JSON.parse(JSON.stringify(
   eq('parcela 170 recebida e 50 em compras = 120 no caixa', [E.cashflow(qm, null, null, hoje).balance, E.cashLedger(qm, hoje).balance], [120, 120]);
   qm.purchases[0].paidFrom = 'pessoal';
   eq('mesma compra do bolso: caixa continua 170 (entra e sai 50)', [E.cashflow(qm, null, null, hoje).balance, E.cashflow(qm, null, null, hoje).supply, E.cashLedger(qm, hoje).balance], [170, 50, 170]);
+  eq('caixa por forma fecha com o caixa', E.cashByMethod(m, hoje).balance, cf4.balance);
+  qm.purchases[0].paidFrom = undefined; delete qm.purchases[0].paidFrom; qm.purchases[0].method = 'dinheiro'; qm.contributions.push({ id: 'k', date: '2026-11-12', amount: 30, note: '', method: 'dinheiro' });
+  const bq = E.cashByMethod(E.migrate(JSON.parse(JSON.stringify(qm))), hoje);
+  eq('Pix 170; dinheiro 30 de suprimento - 50 da compra', [bq.pix.balance, bq.dinheiro.balance, bq.outro.balance, bq.balance], [170, -20, 0, 150]);
   const dbx = E.dashboard(m, 'mes', hoje);
   eq('painel: lucro líquido = lucro bruto - despesas', [dbx.cur.expenses.total, dbx.cur.net], [150, E.round2(dbx.cur.profit - 150)]);
   eq('migração: despesa inválida some, categoria desconhecida vira Outros', E.migrate({ v: 1, state: { expenses: [{ id: 'a', date: '2026-11-01', amount: 10, cat: 'zzz' }, { id: 'b', amount: 0 }] } }).expenses.map(x => x.cat), ['Outros']);

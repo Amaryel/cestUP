@@ -685,15 +685,37 @@
       (bc.missing.length ? '<div class="msg warn">Custo parcial: ainda não há compra registrada de ' + bc.missing.length + ' ' + plural(bc.missing.length, 'item', 'itens') + ' da cesta.</div>' : '') +
       '<p class="sub" style="margin-top:8px"><small>Considera só os itens da cesta (sacolas incluídas). Despesas, taxas e inadimplência ficam de fora.</small></p></section>';
   }
+  /* painel no estilo de sistema de estoque: atividade, resumo, detalhes do estoque */
+  function dashActivityHTML(db, d) {
+    var hoje = E.today(), open = 0, late = 0, soon = 0;
+    E.allParcels(S).forEach(function (r) {
+      if (!E.isOpen(r.parcel)) return; open++;
+      if (r.parcel.due < hoje) late++; else if (E.daysBetween ? E.daysBetween(hoje, r.parcel.due) <= 7 : false) soon++;
+    });
+    var t = function (cls, n, label, sub, act) { return '<button type="button" class="zt ' + cls + '" data-act="go" ' + act + '><b>' + n + '</b><span>' + label + '</span><small>' + sub + '</small></button>'; };
+    return '<section class="zp"><h2>Atividade</h2><div class="zts">' +
+      t('blue', open, 'Parcelas', 'a receber', 'data-tab="contas" data-sub="receber"') + t('red', late, 'Parcelas', 'atrasadas', 'data-tab="contas" data-sub="receber"') +
+      t('green', soon, 'Parcelas', 'vencem em 7 dias', 'data-tab="contas" data-sub="receber"') + t('orange', d.total, plural(d.total, 'Cesta', 'Cestas'), 'montáveis agora', 'data-tab="estoque" data-sub="pos"') + '</div></section>';
+  }
+  function dashSummaryHTML(db) {
+    var ps = db.payables, row = function (l, v, cls) { return '<div class="zr"><span>' + l + '</span><b class="' + (cls || '') + '">' + v + '</b></div>'; };
+    return '<section class="zp"><h2>Resumo financeiro</h2>' + row('Caixa agora', E.money(db.cashNow.balance), db.cashNow.balance < 0 ? 'bad-t' : '') + row('A receber', E.money(db.receivable.open)) + row('A pagar', E.money(ps.open), ps.late > 0 ? 'bad-t' : '') + row('Lucro líquido do período', E.money(db.cur.net), db.cur.net < 0 ? 'bad-t' : '') + '</section>';
+  }
+  function dashStockPanelHTML(d) {
+    var act = S.products.filter(function (p) { return !p.inactive && !p.deleted; }), low = 0, optional = 0;
+    act.forEach(function (p) { var cov = d.covOf[p.id]; if (cov != null && E.statusOf(cov, S.settings) === 'urgent') low++; if (cov == null) optional++; });
+    var n = act.length, ok = Math.max(0, n - low), pct = n ? Math.round(ok / n * 100) : 0, st = E.statusOf(d.total, S.settings);
+    var row = function (l, v, cls) { return '<div class="zr"><span class="' + (cls || '') + '">' + l + '</span><b class="' + (cls || '') + '">' + v + '</b></div>'; };
+    return '<section class="zp"><h2>Detalhes do estoque</h2><div class="zsplit"><div>' + row('Itens abaixo do mínimo', low, low ? 'bad-t' : '') + row('Itens ativos', n) + row('Cestas montáveis', d.total, st === 'urgent' ? 'bad-t' : '') + row('Mínimo / meta', fin(S.settings.minCover) + ' / ' + fin(S.settings.target)) + '</div>' +
+      '<div class="zdonut"><small>Itens em dia</small><div class="ring" style="--p:' + pct + '"><span>' + pct + '%</span></div></div></div>' +
+      '<div class="actions"><button class="btn small ghost" data-act="go" data-tab="reposicao" data-sub="repor">Planejar reposição</button></div></section>';
+  }
   function viewPainel(d) {
     var db = E.dashboard(S, ui.dashP, E.today()), w = function (cls, html) { return '<div class="dc ' + cls + '">' + html + '</div>'; };
-    return '<div class="dash">' + w('c12', dashHeaderHTML(db)) + w('c12', dashStripHTML(db, d)) +
-      w('c8', dashChartHTML(db)) + w('c4', dashEstoqueHTML(d)) +
-      w('c8', dashNextRecvHTML()) + w('c4', dashNextPayHTML()) +
-      w('c4', dashDevedoresHTML(db)) + w('c4', dashMesesHTML(db)) + w('c4', dashContasHTML(db)) +
-      w('c8', dashKpisHTML(db)) + w('c4', dashCestaHTML()) +
-      w('c6', dashRecebimentosHTML(db)) + w('c6', dashFlowHTML(db)) +
-      w('c8', dashSalesRecentHTML()) + w('c4', dashReceberHTML(db)) + '</div>';
+    return '<div class="dash">' + w('c12', dashHeaderHTML(db)) + w('c8', dashActivityHTML(db, d)) + w('c4', dashSummaryHTML(db)) +
+      w('c6', dashStockPanelHTML(d)) + w('c6', dashNextRecvHTML()) + w('c8', dashChartHTML(db)) + w('c4', dashNextPayHTML()) + w('c12', dashSalesRecentHTML()) +
+      w('c12', '<details class="zmore"><summary>Mais indicadores</summary><div class="dash">' + w('c12', dashStripHTML(db, d)) + w('c4', dashEstoqueHTML(d)) + w('c4', dashDevedoresHTML(db)) + w('c4', dashMesesHTML(db)) + w('c4', dashContasHTML(db)) + w('c8', dashKpisHTML(db)) + w('c4', dashCestaHTML()) +
+      w('c6', dashRecebimentosHTML(db)) + w('c6', dashFlowHTML(db)) + w('c12', dashReceberHTML(db)) + '</div></details>') + '</div>';
   }
 
   /* ---------- VENDAS ---------- */
@@ -1550,7 +1572,7 @@
   var PMODE_KEY = 'controle-cestas:pmode';
   function loadPMode() { try { return localStorage.getItem(PMODE_KEY) === 'unit' ? 'unit' : 'total'; } catch (e) { return 'total'; } }
   function newPurchRow() { return { pid: '', qty: '', total: '', qtyWhy: '', newName: '', newUnit: 'un', newCat: E.CATS[0], newPer: '' }; }
-  function newPurchDraft() { return { date: E.today(), supplierId: '', note: '', payHow: 'caixa', payDue: E.addDays(E.today(), 7), mode: loadPMode(), rows: [newPurchRow()] }; }
+  function newPurchDraft() { return { date: E.today(), supplierId: '', note: '', payHow: 'caixa', method: '', payDue: E.addDays(E.today(), 7), mode: loadPMode(), rows: [newPurchRow()] }; }
   /* valor da linha: "total pago" ou "preço da unidade" x quantidade, conforme o modo escolhido */
   function rowTotal(r) {
     var v = E.parseNum(r.total), q = E.parseNum(r.qty);
@@ -1794,6 +1816,7 @@
       '<div class="field"><label for="pu-date">Data</label><input id="pu-date" type="date" data-bind="purch.date" value="' + d.date + '"></div>' +
       '<div class="field"><label for="pu-sup">Fornecedor</label><select id="pu-sup" data-bind="purch.supplierId"><option value="">Sem fornecedor</option>' + S.suppliers.map(function (s) { return '<option value="' + s.id + '"' + (d.supplierId === s.id ? ' selected' : '') + '>' + esc(s.name) + '</option>'; }).join('') + '</select></div>' +
       '<div class="field"><label for="pu-how">Pagamento</label><select id="pu-how" data-bind="purch.payHow"' + (d.editId && d.payHow === 'prazo' ? ' disabled' : '') + '>' + [['caixa', 'Já paguei com o dinheiro da feira'], ['pessoal', 'Já paguei do meu bolso (suprimento)']].concat(!d.editId || d.payHow === 'prazo' ? [['prazo', 'Vou pagar depois (conta a pagar)']] : []).map(function (o) { return '<option value="' + o[0] + '"' + (d.payHow === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select></div>' +
+      '<div class="field" id="payMethBox"' + (d.payHow === 'caixa' ? '' : ' hidden') + '><label for="pu-method">Forma de pagamento</label><select id="pu-method" data-bind="purch.method">' + [['', 'Não informar'], ['pix', 'Pix'], ['dinheiro', 'Dinheiro']].map(function (o) { return '<option value="' + o[0] + '"' + ((d.method || '') === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select></div>' +
       '<div class="field" id="payDueBox"' + (d.payHow === 'prazo' ? '' : ' hidden') + '><label for="pu-due">Vence em</label><input id="pu-due" type="date" data-bind="purch.payDue" value="' + d.payDue + '"></div>' +
       '<div class="field"><label for="pu-note">Observação (opcional)</label><input id="pu-note" type="text" autocomplete="off" placeholder="Ex.: pedido 123, pago no débito" data-bind="purch.note" value="' + esc(d.note) + '"></div>' +
       '<div class="field"><label id="pmode-l">Como você vai digitar o valor?</label><div class="seg" role="radiogroup" aria-labelledby="pmode-l" style="margin:0">' +
@@ -1826,7 +1849,7 @@
 
   function purchDraftFrom(pu) {
     var bill = pu.payableId ? E.byId(S.payables, pu.payableId) : null;
-    return { editId: pu.id, date: pu.date, supplierId: pu.supplierId || '', note: pu.note || '', payHow: bill ? 'prazo' : (pu.paidFrom === 'pessoal' ? 'pessoal' : 'caixa'), payDue: bill ? bill.due : E.addDays(E.today(), 7), mode: 'total',
+    return { editId: pu.id, date: pu.date, supplierId: pu.supplierId || '', note: pu.note || '', payHow: bill ? 'prazo' : (pu.paidFrom === 'pessoal' ? 'pessoal' : 'caixa'), method: pu.method || '', payDue: bill ? bill.due : E.addDays(E.today(), 7), mode: 'total',
       rows: pu.items.map(function (it) { var r = newPurchRow(); r.pid = it.pid; r.qty = fin(it.qty); r.total = fin(it.total); return r; }) };
   }
   /* compra lançada por engano: vira despesa (sai do estoque e do custo dos produtos) */
@@ -1871,12 +1894,12 @@
       newProds.forEach(function (p) { S.products.push(p); });
       old.date = d.date; old.supplierId = d.supplierId; old.note = d.note.trim(); old.items = items;
       if (bl) { bl.amount = nt; if (!(bl.pays || []).length && E.validISO(d.payDue)) bl.due = d.payDue; bl.desc = 'Compra de ' + E.fdate(d.date) + (supName(d.supplierId) ? ' · ' + supName(d.supplierId) : ''); bl.supplierId = d.supplierId; }
-      else if (d.payHow === 'pessoal') old.paidFrom = 'pessoal'; else delete old.paidFrom;
+      else if (d.payHow === 'pessoal') { old.paidFrom = 'pessoal'; delete old.method; } else { delete old.paidFrom; if (d.method) old.method = d.method; else delete old.method; }
       setMsg('purch', null); ui.purch = null; toast('Compra atualizada.'); commit(); return;
     }
     newProds.forEach(function (p) { S.products.push(p); });
     var pu = { id: E.uid(), date: d.date, supplierId: d.supplierId, note: d.note.trim(), items: items };
-    if (d.payHow === 'pessoal') pu.paidFrom = 'pessoal';
+    if (d.payHow === 'pessoal') pu.paidFrom = 'pessoal'; else if (d.payHow === 'caixa' && d.method) pu.method = d.method;
     if (d.payHow === 'prazo') {
       var bill = { id: E.uid(), desc: 'Compra de ' + E.fdate(d.date) + (supName(d.supplierId) ? ' · ' + supName(d.supplierId) : ''), supplierId: d.supplierId, amount: E.purchaseTotal(pu), due: d.payDue, note: '', purchaseId: pu.id, pays: [] };
       pu.payableId = bill.id; S.payables.push(bill);
@@ -1940,7 +1963,12 @@
   function cashRecHTML(hoje) {
     var cf = E.cashflow(S, null, null, hoje), lg = E.cashLedger(S, hoje), ok = Math.abs(lg.balance - cf.balance) < 0.005 && Math.abs(cf.entradas - cf.saidas - cf.balance) < 0.005;
     var line = function (l, v, sg) { return '<div class="cf-row"><span>' + l + '</span><b>' + (sg || '') + E.money(v) + '</b></div>'; };
-    var h = '<section class="card"><h2>Conferência do caixa</h2><div class="cf-list">' +
+    var bm = E.cashByMethod(S, hoje), bmRow = function (lbl, q) { return '<div class="cf-row"><span>' + lbl + '<small>entrou ' + E.money(q.in) + ' · saiu ' + E.money(q.out) + '</small></span><b style="color:' + (q.balance < 0 ? 'var(--bad)' : 'var(--ok)') + '">' + E.money(q.balance) + '</b></div>'; };
+    var h = '<section class="card"><h2>Caixa por forma de pagamento</h2><div class="cf-list">' + bmRow('Pix', bm.pix) + bmRow('Dinheiro', bm.dinheiro) + ((bm.outro.in || bm.outro.out) ? bmRow('Sem forma informada', bm.outro) : '') +
+      '<div class="cf-row"><span><b>Total em caixa</b></span><b>' + E.money(bm.balance) + '</b></div></div>' +
+      '<p class="sub"><small>' + ((bm.outro.in || bm.outro.out) ? 'Lançamentos antigos sem Pix/dinheiro ficam em "Sem forma informada". Edite-os ou informe a forma nos próximos para o saldo de cada um fechar. ' : '') + 'Suprimento do bolso entra e sai no mesmo ato e não muda o saldo.</small></p>' +
+      '<div class="actions"><button type="button" class="btn small" data-act="ct-focus">+ Lançar suprimento</button></div></section>' +
+      '<section class="card"><h2>Conferência do caixa</h2><div class="cf-list">' +
       line('Recebido das vendas', cf.received, '+ ') + line('Suprimentos <small>(seu dinheiro: lançado e pago do bolso)</small>', cf.supply, '+ ') +
       '<div class="cf-row"><span><b>Entrou</b></span><b>' + E.money(cf.entradas) + '</b></div>' +
       line('Compras', cf.reinvested + cf.pocketBuy, '− ') + line('Contas pagas', cf.bills + cf.pocketBills, '− ') + line('Despesas', cf.expenses + cf.pocketExpenses, '− ') + line('Retiradas', cf.withdrawn, '− ') +
@@ -2961,6 +2989,7 @@
     if (act === 'pay-from') { if (ui.payDlg) { ui.payDlg.from = b.dataset.m; renderPay(); } return; }
     if (act === 'pay-bill') { var bl = E.byId(S.payables, b.dataset.id); if (bl) openPay({ kind: 'bill', billId: bl.id, total: E.billOpen(bl), title: bl.desc }); return; }
     if (act === 'undo-bill') { var bu = E.byId(S.payables, b.dataset.id); if (bu) { E.undoBill(bu); toast('Pagamento desfeito.'); commit(); } return; }
+    if (act === 'ct-focus') { var cf0 = $('#k-amount'); if (cf0) { cf0.scrollIntoView({ block: 'center' }); cf0.focus(); } return; }
     if (act === 'purch-from') { var pf = E.byId(S.purchases, b.dataset.id); if (pf) { if (pf.paidFrom === 'pessoal') delete pf.paidFrom; else pf.paidFrom = 'pessoal'; toast(pf.paidFrom === 'pessoal' ? 'Compra marcada como paga do seu bolso.' : 'Compra marcada como paga do caixa da feira.'); commit(); } return; }
     if (act === 'purch-bulk') {
       if (!ui.armBulk) { ui.armBulk = true; render(); return; }
@@ -3281,7 +3310,7 @@
       var nb = $('#newNameBox'); if (nb) nb.hidden = !!t.value;
       refreshSaleItems();
     } else if (path === 'purch.payHow') {
-      var pdb = $('#payDueBox'); if (pdb) pdb.hidden = t.value !== 'prazo';
+      var pdb = $('#payDueBox'); if (pdb) pdb.hidden = t.value !== 'prazo'; var pmb = $('#payMethBox'); if (pmb) pmb.hidden = t.value !== 'caixa';
     } else if (path === 'sale.date') refreshSaleDyn();
     else if (path === 'adj.pid' || path.indexOf('vf.') === 0) render();
   });
