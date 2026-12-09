@@ -1041,3 +1041,4 @@ body[data-tab=clientes] .grid.two .big { font-size: 1.5rem; }
 }
 .md { margin-top: 14px; }
 .top-actions { margin-left: 12px; }
+.srow-body { padding: 4px 2px 12px; display: grid; gap: 8px; } .srow-body .line { padding: 6px 0; }
