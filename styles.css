@@ -1053,3 +1053,50 @@ button.zr.link:hover, button.cf-row.link:hover { background: var(--surface2); }
 .flash { animation: flashbg 1.6s ease-out; }
 @keyframes flashbg { 0% { background: color-mix(in srgb, var(--brand) 18%, transparent); } 100% { background: transparent; } }
 @media (prefers-reduced-motion: reduce) { .flash { animation: none; } }
+
+/* ---------- PDV (nova venda): barra do caixa + item da vez + cupom ---------- */
+.pdv { display: grid; gap: 12px; }
+.pdv-bar { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 12px; padding: 14px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); }
+.pdv-bar .field { margin: 0; min-width: 0; } .pdv-bar .pdv-cust { grid-column: 1 / -1; }
+.pdv-bar .stepper { margin: 0; }
+.pdv-main { display: grid; gap: 12px; }
+.pdv-stage { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px; display: grid; gap: 14px; align-content: start; min-height: 280px; }
+.pdv-prog { display: grid; gap: 8px; }
+.pdv-prog b { font-size: .9rem; color: var(--muted); font-weight: 650; }
+.pdv-dots { display: flex; flex-wrap: wrap; gap: 6px; }
+.pdv-dots .dot { width: 12px; height: 12px; min-height: 0; padding: 0; border-radius: 50%; border: 1.5px solid var(--line-strong); background: transparent; cursor: pointer; }
+.pdv-dots .dot.done { background: var(--brand-soft); border-color: var(--brand); }
+.pdv-dots .dot.on { background: var(--brand); border-color: var(--brand); transform: scale(1.25); }
+.pdv-qty { display: grid; gap: 10px; padding: 12px 0; border-top: 1px solid var(--line); }
+.pdv-qty:first-of-type { border-top: 0; }
+.pdv-pname b { display: block; font-size: 1.15rem; font-weight: 700; }
+.pdv-pname small, .pdv-info { color: var(--muted); }
+.pdv-ctl { display: grid; grid-template-columns: 56px minmax(0, 1fr) 56px; gap: 8px; align-items: stretch; }
+.pdv-ctl .btn { min-height: 56px; font-size: 1.5rem; padding: 0; }
+.pdv-ctl input { min-height: 56px; text-align: center; font-size: 1.5rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+.pdv-qty.big .pdv-pname b { font-size: 1.5rem; }
+.pdv-qty.big .pdv-ctl { grid-template-columns: 72px minmax(0, 1fr) 72px; }
+.pdv-qty.big .pdv-ctl .btn, .pdv-qty.big .pdv-ctl input { min-height: 72px; font-size: 2rem; }
+.pdv-qty.bad .pdv-ctl input { border-color: var(--bad); }
+.pdv-hint { color: var(--muted); margin: 0; }
+.pdv-nav { display: grid; grid-template-columns: 1fr 1.4fr; gap: 10px; margin-top: 4px; }
+.pdv-nav .btn { min-height: 52px; }
+.pdv-cupom { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px 16px; display: grid; gap: 10px; align-content: start; }
+.pdv-cupom header { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding-bottom: 8px; border-bottom: 2px dashed var(--line-strong); }
+.pdv-cupom header h2 { margin: 0; font-size: 1.05rem; }
+.pdv-line { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; width: 100%; padding: 7px 4px; border: 0; border-bottom: 1px dotted var(--line-strong); background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; border-radius: 4px; }
+.pdv-line .n { color: var(--muted); font-size: .88rem; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.pdv-line .n b { color: var(--text); }
+.pdv-line.on { background: var(--brand-soft); }
+.pdv-cupom .erp-tot { border-top: 2px dashed var(--line-strong); padding-top: 8px; }
+.pdv-conf { padding-top: 8px; }
+.pdv-fin { display: none; }
+.pdv-add .field { margin: 8px 0 0; }
+@media (min-width: 900px) {
+  .pdv-bar { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr); } .pdv-bar .pdv-cust { grid-column: auto; }
+  .pdv-main { grid-template-columns: minmax(0, 1.4fr) minmax(320px, 1fr); align-items: start; }
+  .pdv-cupom { position: sticky; top: 12px; }
+  .pdv-fin { display: block; }
+  .pdv .stickybar { display: none; }
+}
+@media (min-width: 900px) { .pdv-lines { max-height: 46vh; overflow-y: auto; padding-right: 2px; } }
