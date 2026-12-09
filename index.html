@@ -509,7 +509,7 @@ nav.tabs .ic .nb { display: block; }
 .hubrow small { color: var(--muted); }
 .hubrow i { font-style: normal; font-size: 1.4rem; color: var(--muted); }
 nav.tabs button { order: var(--bo, 0); }
-@media (max-width: 899px) { body:not([data-nav=side]) nav.tabs button.so:not([data-tab=painel]):not([data-tab=vendas]):not([data-tab=clientes]):not([data-tab=compras]):not([data-tab=contas]):not([data-tab=cotar]):not([data-tab=estoque]) { display: none; } }
+@media (max-width: 899px) { body:not([data-nav=side]) nav.tabs button.so:not([data-tab=painel]):not([data-tab=vendas]):not([data-tab=clientes]):not([data-tab=compras]):not([data-tab=contas]):not([data-tab=estoque]) { display: none; } }
 @media (min-width: 900px) { nav.tabs button.bo { display: none; } nav.tabs button { order: 0; } }
 body[data-nav=side] nav.tabs button.bo { display: none; }
 body[data-nav=side] nav.tabs button { order: 0; }
@@ -3013,20 +3013,23 @@ body[data-tab=painel] .wrap { max-width: 1360px; }
     ['clientes', 'Clientes', '<path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>'],
     ['compras', 'Compras', '<circle cx="9" cy="21" r="1"/><circle cx="20" cy="21" r="1"/><path d="M1 1h4l2.7 13.4a2 2 0 0 0 2 1.6h9.7a2 2 0 0 0 2-1.6L23 6H6"/>'],
     ['contas', 'Contas', '<path d="M20 12V8H6a2 2 0 0 1 0-4h12v4"/><path d="M4 6v12a2 2 0 0 0 2 2h14v-4"/><path d="M18 12a2 2 0 0 0 0 4h4v-4z"/>'],
-    ['cotar', 'Cotação', '<path d="M20.6 13.4 13.4 20.6a2 2 0 0 1-2.8 0L3 13V3h10l7.6 7.6a2 2 0 0 1 0 2.8z"/><circle cx="7.5" cy="7.5" r="1.3"/>'],
+    ['reposicao', 'Reposição', '<path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/>'],
+    ['resultado', 'Resultado', '<path d="M3 3v18h18"/><path d="M7 15l4-4 3 3 5-6"/>'],
     ['estoque', 'Estoque', '<path d="M21 8 12 3 3 8v8l9 5 9-5z"/><path d="M3 8l9 5 9-5"/><path d="M12 13v8"/>'],
     ['cadastros', 'Cadastros', '<ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v6c0 1.7 3.6 3 8 3s8-1.3 8-3V5"/><path d="M4 11v6c0 1.7 3.6 3 8 3s8-1.3 8-3v-6"/>'],,
     ['config', 'Configurações', '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>'],
     ['mais', 'Mais', '<circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/>']
   ];
   var NAV_KEY = 'controle-cestas:nav', THEME_KEY = 'controle-cestas:theme';
-  var NAV_GROUPS = [['Visão geral', ['painel']], ['Comercial', ['vendas', 'clientes']], ['Suprimentos', ['compras', 'estoque', 'cotar']], ['Financeiro', ['contas']], ['Cadastros', ['cadastros']], ['Sistema', ['config']]];
-  var BOTTOM_ORDER = ['painel', 'vendas', 'clientes', 'compras', 'contas', 'cotar', 'estoque', 'mais'];
+  var NAV_GROUPS = [['Visão geral', ['painel']], ['Comercial', ['vendas', 'clientes']], ['Compras e estoque', ['reposicao', 'compras', 'estoque']], ['Financeiro', ['contas', 'resultado']], ['Cadastros', ['cadastros']], ['Sistema', ['config']]];
+  var BOTTOM_ORDER = ['painel', 'vendas', 'clientes', 'compras', 'estoque', 'contas', 'reposicao', 'resultado', 'mais'];
   var NAV_SUBS = {
     vendas: [['nova', 'Nova venda'], ['feitas', 'Vendas feitas'], ['cestas', 'Cestas vendidas']],
-    compras: [['merc', 'Mercadoria'], ['desp', 'Despesa']],
-    contas: [['caixa', 'Caixa'], ['receber', 'A receber'], ['lucro', 'Investimento'], ['pagar', 'A pagar'], ['desp', 'Despesas'], ['plano', 'Plano']],
-    estoque: [['pos', 'Posição'], ['conf', 'Conferência'], ['repor', 'Reposição'], ['listas', 'Listas de compra'], ['ajuste', 'Ajustes']],
+    compras: [['merc', 'Compra de mercadoria'], ['desp', 'Despesa']],
+    reposicao: [['repor', 'O que repor'], ['cot', 'Cotação de preços'], ['listas', 'Listas salvas']],
+    resultado: [['lucro', 'Lucro e investimento'], ['plano', 'Projeção']],
+    contas: [['caixa', 'Caixa'], ['receber', 'A receber'], ['pagar', 'A pagar'], ['desp', 'Despesas']],
+    estoque: [['pos', 'Posição'], ['conf', 'Conferência'], ['ajuste', 'Ajustes']],
     cadastros: [['cli', 'Clientes'], ['prod', 'Produtos'], ['forn', 'Fornecedores']],
     config: [['empresa', 'Dados da empresa'], ['padroes', 'Padrões do negócio'], ['cobranca', 'Cobrança'], ['avisos', 'Notificações'], ['aparencia', 'Aparência'], ['conta', 'Conta e nuvem'], ['dados', 'Dados e backup'], ['sobre', 'Sobre']]
   };
@@ -3057,10 +3060,10 @@ body[data-tab=painel] .wrap { max-width: 1360px; }
   }
   function closeMenu() { document.body.classList.remove('menu-open'); var mb = $('#menuBtn'); if (mb) mb.setAttribute('aria-expanded', 'false'); }
   function toggleMenu() { if (navMode() === 'bottom') renderAllMenu(); var o = document.body.classList.toggle('menu-open'); var mb = $('#menuBtn'); if (mb) mb.setAttribute('aria-expanded', String(o)); }
-  function subCurrent(tab) { return tab === 'vendas' ? (ui.vview || 'nova') : tab === 'compras' ? (ui.pk || 'merc') : tab === 'contas' ? (ui.cview || 'caixa') : tab === 'estoque' ? evCurrent() : tab === 'cadastros' ? (ui.cadv || 'cli') : tab === 'config' ? (ui.cfgv || 'empresa') : ''; }
+  function subCurrent(tab) { return tab === 'vendas' ? (ui.vview || 'nova') : tab === 'compras' ? (ui.pk || 'merc') : tab === 'contas' ? (['caixa', 'receber', 'pagar', 'desp'].indexOf(ui.cview) >= 0 ? ui.cview : 'caixa') : tab === 'estoque' ? evCurrent() : tab === 'reposicao' ? (ui.rv || 'repor') : tab === 'resultado' ? (ui.rsv || 'lucro') : tab === 'cadastros' ? (ui.cadv || 'cli') : tab === 'config' ? (ui.cfgv || 'empresa') : ''; }
   /* histórico de navegação: botão "Voltar" e gesto/botão voltar do aparelho */
   var navStack = [];
-  function navSnap() { return { tab: ui.tab, vview: ui.vview, pk: ui.pk, cview: ui.cview, ev: ui.ev, cadv: ui.cadv, cfgv: ui.cfgv, custOpen: ui.custOpen, saleOpen: ui.saleOpen }; }
+  function navSnap() { return { tab: ui.tab, vview: ui.vview, pk: ui.pk, cview: ui.cview, rv: ui.rv, rsv: ui.rsv, ev: ui.ev, cadv: ui.cadv, cfgv: ui.cfgv, custOpen: ui.custOpen, saleOpen: ui.saleOpen }; }
   function navSame(a, b) { return JSON.stringify(a) === JSON.stringify(b); }
   function navPush(snap) {
     navStack.push(snap); if (navStack.length > 40) navStack.shift();
@@ -3084,14 +3087,14 @@ body[data-tab=painel] .wrap { max-width: 1360px; }
     if (tab !== ui.tab) { ui.prodQ = ''; ui.dateEdit = null; ui.custOpen = null; ui.saleOpen = null; ui.saleEdit = null; ui.sItems = null; }
     else if (!sub) { ui.custOpen = null; ui.saleOpen = null; ui.dateEdit = null; ui.saleEdit = null; }
     if (sub && tab === 'vendas') { ui.saleOpen = null; ui.saleEdit = null; ui.sItems = null; }
-    if (sub) { if (tab === 'vendas') ui.vview = sub; else if (tab === 'compras') ui.pk = sub; else if (tab === 'contas') ui.cview = sub; else if (tab === 'estoque') ui.ev = sub; else if (tab === 'cadastros') ui.cadv = sub; else if (tab === 'config') ui.cfgv = sub; }
+    if (sub) { if (tab === 'vendas') ui.vview = sub; else if (tab === 'compras') ui.pk = sub; else if (tab === 'contas') ui.cview = sub; else if (tab === 'estoque') ui.ev = sub; else if (tab === 'reposicao') ui.rv = sub; else if (tab === 'resultado') ui.rsv = sub; else if (tab === 'cadastros') ui.cadv = sub; else if (tab === 'config') ui.cfgv = sub; }
     ui.tab = tab; closeMenu(); render(); window.scrollTo(0, 0);
   }
   function navHTML() {
     var a = E.alerts(S, E.derive(S)), ps = E.payablesSummary(S, E.today());
-    var badge = { clientes: a.late ? a.late.count : 0, contas: ps.lateCount, estoque: a.urgent ? '!' : 0 };
+    var badge = { clientes: a.late ? a.late.count : 0, contas: ps.lateCount, reposicao: a.urgent ? '!' : 0, estoque: a.urgent ? '!' : 0 };
     var byKey = {}; TABS.forEach(function (t) { byKey[t[0]] = t; });
-    var h = '', moreOn = ui.tab === 'mais' || ui.tab === 'cadastros' || ui.tab === 'config';
+    var h = '', moreOn = ['mais', 'cadastros', 'config', 'reposicao', 'resultado'].indexOf(ui.tab) >= 0;
     NAV_GROUPS.forEach(function (g) {
       h += '<div class="nav-group">' + g[0] + '</div>';
       g[1].forEach(function (k) {
@@ -3121,7 +3124,10 @@ body[data-tab=painel] .wrap { max-width: 1360px; }
       return '<button type="button" class="hubrow" data-act="go" data-tab="' + tab + '"' + (sub ? ' data-sub="' + sub + '"' : '') + '><span><b>' + title + '</b><small>' + desc + '</small></span><i aria-hidden="true">›</i></button>';
     }
     var sy = S.settings;
-    return '<section class="card"><h2>Cadastros</h2><div class="hub">' +
+    return '<section class="card"><h2>Planejamento</h2><div class="hub">' +
+      row('reposicao', 'repor', 'Reposição', 'O que comprar, cotação de preços e listas salvas') +
+      row('resultado', 'lucro', 'Resultado', 'Lucro, investimento e projeção por mês') + '</div></section>' +
+      '<section class="card"><h2>Cadastros</h2><div class="hub">' +
       row('cadastros', 'prod', 'Produtos', S.products.filter(function (p) { return !p.deleted; }).length + ' ' + plural(S.products.filter(function (p) { return !p.deleted; }).length, 'item', 'itens') + ' · composição da cesta') +
       row('cadastros', 'forn', 'Fornecedores', S.suppliers.length + ' ' + plural(S.suppliers.length, 'cadastrado', 'cadastrados')) + '</div></section>' +
       '<section class="card"><h2>Sistema</h2><div class="hub">' +
@@ -3141,9 +3147,9 @@ body[data-tab=painel] .wrap { max-width: 1360px; }
     }
     if (a.urgent) {
       var its = a.urgent.items, names = its.slice(0, 4).map(function (i) { return esc(i.name) + ' (' + i.cov + ')'; }).join(', ') + (its.length > 4 ? ' e mais ' + (its.length - 4) : '');
-      h += ban('bad', '<b>Reposição urgente.</b> O estoque cobre ' + a.urgent.total + ' ' + plural(a.urgent.total, 'cesta', 'cestas') + '; o mínimo é ' + fin(a.urgent.min) + '. Abaixo do mínimo: ' + names, 'Ver estoque', 'estoque', 'repor');
+      h += ban('bad', '<b>Reposição urgente.</b> O estoque cobre ' + a.urgent.total + ' ' + plural(a.urgent.total, 'cesta', 'cestas') + '; o mínimo é ' + fin(a.urgent.min) + '. Abaixo do mínimo: ' + names, 'Planejar compras', 'reposicao', 'repor');
     } else if (a.near) {
-      h += ban('warn', '<b>Perto do mínimo.</b> O estoque cobre ' + a.near.total + ' ' + plural(a.near.total, 'cesta', 'cestas') + '; o mínimo é ' + fin(a.near.min) + '.', 'Ver estoque', 'estoque', 'repor');
+      h += ban('warn', '<b>Perto do mínimo.</b> O estoque cobre ' + a.near.total + ' ' + plural(a.near.total, 'cesta', 'cestas') + '; o mínimo é ' + fin(a.near.min) + '.', 'Planejar compras', 'reposicao', 'repor');
     }
     var psum = E.payablesSummary(S, E.today());
     if (psum.lateCount) h += ban('bad', '<b>' + psum.lateCount + ' ' + plural(psum.lateCount, 'conta vencida', 'contas vencidas') + ' a pagar</b> somando ' + E.money(psum.late) + '.', 'Ver contas', 'contas');
@@ -3429,7 +3435,7 @@ body[data-tab=painel] .wrap { max-width: 1360px; }
       tile(c.net < 0 ? 'bad' : 'ok', 'Lucro líquido', E.money(c.net), deltaHTML(cmp.net) || '<small>após despesas</small>', 'data-act="go" data-tab="contas" data-sub="caixa"') +
       tile(r.late > 0 ? 'warn' : '', 'A receber', E.money(r.open), r.late > 0 ? '<span class="bad-t">' + E.money(r.late) + ' atrasado</span>' : '<small>nada atrasado</small>', 'data-act="go" data-tab="contas" data-sub="receber"') +
       tile(ps.late > 0 ? 'bad' : '', 'A pagar', E.money(ps.open), ps.late > 0 ? '<span class="bad-t">' + E.money(ps.late) + ' vencido</span>' : '<small>' + (ps.count ? E.money(ps.next7) + ' em 7 dias' : 'sem contas abertas') + '</small>', 'data-act="go" data-tab="contas" data-sub="pagar"') +
-      tile(cash < 0 ? 'bad' : '', 'Caixa agora', E.money(cash), '<small>recebido − investido</small>', 'data-act="go" data-tab="contas" data-sub="caixa"') +
+      tile(cash < 0 ? 'bad' : '', 'Caixa agora', E.money(cash), '<small>entrou − saiu (com suprimentos)</small>', 'data-act="go" data-tab="contas" data-sub="caixa"') +
       tile(st === 'urgent' ? 'bad' : st === 'near' ? 'warn' : 'ok', 'Estoque', d.total + ' ' + plural(d.total, 'cesta', 'cestas'), '<small>mín. ' + fin(S.settings.minCover) + ' · meta ' + fin(S.settings.target) + '</small>', 'data-act="go" data-tab="estoque" data-sub="pos"') + '</div>';
   }
   function dashEstoqueHTML(d) {
@@ -3443,7 +3449,7 @@ body[data-tab=painel] .wrap { max-width: 1360px; }
     return '<section class="card hero"><h2>Estoque ' + (d.groups.length ? covBadge(d.total) : '') + '</h2>' +
       '<div class="big">' + d.total + '</div><small>' + plural(d.total, 'cesta montável', 'cestas montáveis') + ' · mínimo ' + fin(S.settings.minCover) + ' · meta ' + fin(S.settings.target) + '</small>' +
       (d.groups.length ? '<p style="margin-top:10px"><b>O que limita as cestas:</b></p>' + limRows + '<small class="muted">Item que não é obrigatório em toda feira: toque em "Não é obrigatório".</small>' : '<p class="muted">Cadastre os produtos da cesta para ver quantas dá para montar.</p>') +
-      '<div class="actions"><button class="btn" data-act="go" data-tab="estoque" data-sub="repor">Planejar reposição</button></div></section>';
+      '<div class="actions"><button class="btn" data-act="go" data-tab="reposicao" data-sub="repor">Planejar reposição</button></div></section>';
   }
   function dashNextRecvHTML() {
     var hoje = E.today(), next = E.nextParcels(S, 8), h = '<section class="card"><div class="chead"><h2>Próximos recebimentos</h2><button type="button" class="linkbtn under" data-act="go" data-tab="contas" data-sub="receber">Ver todos</button></div>';
@@ -4825,12 +4831,12 @@ body[data-tab=painel] .wrap { max-width: 1360px; }
           '<div class="actions"><button class="btn small danger" data-act="del" data-kind="wd" data-id="' + w.id + '" data-label="Excluir retirada">Excluir retirada</button></div></div>';
       }).join('') + '</div>' : '') + '</section>';
     sec.caixa += h;
-    var cv = ui.cview || 'caixa';
+    var isRes = ui.tab === 'resultado', cv = isRes ? (ui.rsv || 'lucro') : (['caixa', 'receber', 'pagar', 'desp'].indexOf(ui.cview) >= 0 ? ui.cview : 'caixa');
     sec.desp = expensesHTML();
     sec.plano = cv === 'plano' ? projecaoHTML() : '';
     sec.lucro = cv === 'lucro' ? lucroHTML() : '';
     sec.receber = cv === 'receber' ? receberHTML() : '';
-    var seg = '<div class="seg scroll" role="tablist" aria-label="Parte de Contas" style="margin:0 0 12px">' + [['caixa', 'Caixa'], ['receber', 'A receber'], ['lucro', 'Investimento'], ['pagar', 'A pagar' + (ps.count ? ' (' + ps.count + ')' : '')], ['desp', 'Despesas'], ['plano', 'Plano']].map(function (x) { return '<button type="button" role="tab" aria-selected="' + (cv === x[0]) + '" data-act="contas-view" data-v="' + x[0] + '">' + x[1] + '</button>'; }).join('') + '</div>';
+    var seg = subSegHTML(isRes ? 'resultado' : 'contas', isRes ? 'Parte de Resultado' : 'Parte de Contas', isRes ? 'res-view' : 'contas-view');
     return seg + sec[cv];
   }
 
@@ -5070,7 +5076,7 @@ body[data-tab=painel] .wrap { max-width: 1360px; }
     });
     if (!items.length) return toast('Não há itens marcados para salvar.');
     S.lists.push({ id: E.uid(), date: E.today(), title: listTitle(kind), kind: kind, total: rk.total, items: items });
-    ui.ev = 'listas'; toast('Lista salva em Estoque › Listas de compra.'); commit();
+    ui.rv = 'listas'; toast('Lista salva em Planejar compras › Listas salvas.'); commit();
   }
   function listStats(l) {
     var done = l.items.filter(function (i) { return i.done; }), cost = function (a) { return Math.round(a.reduce(function (t, i) { return t + (i.cost || 0); }, 0) * 100) / 100; };
@@ -5086,8 +5092,8 @@ body[data-tab=painel] .wrap { max-width: 1360px; }
     return { groups: groups, total: listStats(l).total };
   }
   function listasHTML() {
-    var h = '<section class="card"><h2>Listas de compra</h2><p class="sub"><small>Salve uma lista em Estoque › Reposição com "Salvar no app". Aqui você marca o que já comprou e acompanha o que falta.</small></p>';
-    if (!S.lists.length) return h + '<div class="empty">Nenhuma lista salva. Planeje a reposição e toque em "Salvar no app".</div><div class="actions"><button class="btn" data-act="est-view" data-v="repor">Planejar reposição</button></div></section>';
+    var h = '<section class="card"><h2>Listas de compra</h2><p class="sub"><small>Salve uma lista em O que repor com "Salvar no app". Aqui você marca o que já comprou e acompanha o que falta.</small></p>';
+    if (!S.lists.length) return h + '<div class="empty">Nenhuma lista salva. Planeje a reposição e toque em "Salvar no app".</div><div class="actions"><button class="btn" data-act="rep-view" data-v="repor">Planejar reposição</button></div></section>';
     h += '</section>';
     return h + S.lists.slice().reverse().map(function (l) {
       var st = listStats(l), full = st.done === st.n, groups = listAsRp(l).groups, pct = st.n ? Math.round(st.done / st.n * 100) : 0;
@@ -5154,10 +5160,15 @@ body[data-tab=painel] .wrap { max-width: 1360px; }
   }
   function evCurrent() { return ui.ev || 'pos'; }
 
+  function viewReposicao(d) {
+    var h = subSegHTML('reposicao', 'Reposição', 'rep-view'), v = subCurrent('reposicao');
+    if (v === 'cot') return h + viewCotar();
+    if (v === 'listas') return h + listasHTML();
+    return h + estoqueReporHTML(d);
+  }
+
   function viewEstoque(d) {
     var h = subSegHTML('estoque', 'Estoque', 'est-view'), v = evCurrent();
-    if (v === 'repor') return h + estoqueReporHTML(d);
-    if (v === 'listas') return h + listasHTML();
     if (v === 'ajuste') return h + estoqueAjusteHTML(d);
     if (v === 'conf') return h + estoqueConfHTML(d);
     return h + estoquePosicaoHTML(d);
@@ -5190,7 +5201,7 @@ body[data-tab=painel] .wrap { max-width: 1360px; }
     var h = '<section class="card"><div class="kpis three"><div class="kpi"><b>' + d.total + '</b><span>' + plural(d.total, 'cesta pronta', 'cestas prontas') + '</span></div>' +
       '<div class="kpi"><b>' + E.money(stockValue) + '</b><span>Valor em estoque</span></div>' +
       '<div class="kpi"><b style="color:' + (low ? 'var(--bad)' : 'inherit') + '">' + low + '</b><span>' + plural(low, 'item abaixo do mínimo', 'itens abaixo do mínimo') + '</span></div></div>' +
-      '<div class="actions"><button class="btn small ghost" data-act="new-prod">+ Novo produto da cesta</button><button class="btn small" data-act="go" data-tab="estoque" data-sub="repor">Planejar compras</button></div></section>';
+      '<div class="actions"><button class="btn small ghost" data-act="new-prod">+ Novo produto da cesta</button><button class="btn small" data-act="go" data-tab="reposicao" data-sub="repor">Planejar compras</button></div></section>';
     var stockList = function (q) {
       var out = '';
       E.CATS.forEach(function (cat) {
@@ -5613,8 +5624,8 @@ body[data-tab=painel] .wrap { max-width: 1360px; }
     else if (ui.tab === 'vendas') h = viewVendas();
     else if (ui.tab === 'clientes') h = viewClientes();
     else if (ui.tab === 'compras') h = viewCompras();
-    else if (ui.tab === 'contas') h = viewContas();
-    else if (ui.tab === 'cotar') h = viewCotar();
+    else if (ui.tab === 'contas' || ui.tab === 'resultado') h = viewContas();
+    else if (ui.tab === 'reposicao') h = viewReposicao(d);
     else if (ui.tab === 'estoque') h = viewEstoque(d);
     else if (ui.tab === 'config') h = configHTML();
     else if (ui.tab === 'mais') h = maisHTML();
@@ -5709,6 +5720,7 @@ body[data-tab=painel] .wrap { max-width: 1360px; }
     if (act === 'conf-clear') { var cc = confState(); cc.counts = {}; cc.skip = {}; confSave(); return render(); }
     if (act === 'conf-new') { ui.conf = null; confState(); return render(); }
     if (act === 'est-view') { ui.ev = b.dataset.v; return render(); }
+    if (act === 'rep-view') { ui.rv = b.dataset.v; return render(); }
     if (act === 'save-repl') return saveRepl(b.dataset.kind);
     if (act === 'list-copy') { var l1 = E.byId(S.lists, b.dataset.id); return l1 && copyText(replText(listAsRp(l1), l1.title, true)); }
     if (act === 'list-pdf') { var l2 = E.byId(S.lists, b.dataset.id); return l2 && shareListPdf(replPdfDoc(listAsRp(l2), l2.title, true, E.fdate(l2.date)), 'Lista ' + l2.date, false); }
@@ -5732,7 +5744,7 @@ body[data-tab=painel] .wrap { max-width: 1360px; }
     if (act === 'leave-guest') { ui.guest = false; gateSig = null; return render(); }
     if (act === 'quote-pick') { ui.quote.pid = b.dataset.id; ui.quote.price = ''; ui.quote.qty = '1';
       var pb = packBase(b.dataset.id); ui.quote.qty = fin(pb.base); ui.quote.qtyWhy = pb.why;
-      if (ui.tab !== 'cotar') ui.tab = 'cotar';
+      ui.tab = 'reposicao'; ui.rv = 'cot';
       render(); window.scrollTo(0, 0); var qp = $('#q-price'); if (qp) qp.focus(); return; }
     if (act === 'pay-mode') {
       var pst = payScope(b.dataset.scope); if (!pst) return;
@@ -5780,6 +5792,7 @@ body[data-tab=painel] .wrap { max-width: 1360px; }
       ui.conv = null; toast('Compra transformada em despesa.'); commit(); return;
     }
     if (act === 'new-expense') { ui.pk = 'desp'; go('compras'); var xa = $('#x-amount'); if (xa) xa.focus(); return; }
+    if (act === 'res-view') { ui.rsv = b.dataset.v; return render(); }
     if (act === 'contas-view') { ui.cview = b.dataset.v; return render(); }
     if (act === 'exp-method' || act === 'exp-from') {
       var key = act === 'exp-method' ? 'method' : 'from'; ui.exp[key] = b.dataset.m;
@@ -6083,7 +6096,7 @@ body[data-tab=painel] .wrap { max-width: 1360px; }
   S = load();
   if (window.Sync) window.Sync.init({ getState: function () { return S; }, applyRemote: applyRemote, hadSavedData: hadSaved, onChange: refreshSyncUI });
   else window.Sync = { status: function () { return { code: 'off', signedIn: false }; }, changed: function () {}, init: function () {} };
-  try { var qt = new URLSearchParams(location.search).get('tab'); if (qt && TABS.some(function (t) { return t[0] === qt; })) ui.tab = qt; } catch (e) { /* ignore */ }
+  try { var qt = new URLSearchParams(location.search).get('tab'); if (qt === 'cotar') { ui.tab = 'reposicao'; ui.rv = 'cot'; } else if (qt && TABS.some(function (t) { return t[0] === qt; })) ui.tab = qt; } catch (e) { /* ignore */ }
   applyNav(); applyTheme();
   render();
   // depois de qualquer ação, se a tela mudou, guarda a anterior (ou volta, se a ação foi "fechar" e reabriu a tela de antes)

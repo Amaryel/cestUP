@@ -489,7 +489,7 @@ nav.tabs .ic .nb { display: block; }
 .hubrow small { color: var(--muted); }
 .hubrow i { font-style: normal; font-size: 1.4rem; color: var(--muted); }
 nav.tabs button { order: var(--bo, 0); }
-@media (max-width: 899px) { body:not([data-nav=side]) nav.tabs button.so:not([data-tab=painel]):not([data-tab=vendas]):not([data-tab=clientes]):not([data-tab=compras]):not([data-tab=contas]):not([data-tab=cotar]):not([data-tab=estoque]) { display: none; } }
+@media (max-width: 899px) { body:not([data-nav=side]) nav.tabs button.so:not([data-tab=painel]):not([data-tab=vendas]):not([data-tab=clientes]):not([data-tab=compras]):not([data-tab=contas]):not([data-tab=estoque]) { display: none; } }
 @media (min-width: 900px) { nav.tabs button.bo { display: none; } nav.tabs button { order: 0; } }
 body[data-nav=side] nav.tabs button.bo { display: none; }
 body[data-nav=side] nav.tabs button { order: 0; }
