@@ -2791,7 +2791,7 @@
     var d = E.derive(S), h;
     document.body.dataset.tab = ui.tab;
     $('#crumb').innerHTML = crumbHTML();
-    $('#alerts').innerHTML = ui.tab === 'painel' ? alertsHTML(d) : alertsCompactHTML(d);
+    $('#alerts').innerHTML = alertsCompactHTML(d);
     if (ui.tab === 'painel') h = viewPainel(d);
     else if (ui.tab === 'vendas') h = viewVendas();
     else if (ui.tab === 'clientes') h = viewClientes();

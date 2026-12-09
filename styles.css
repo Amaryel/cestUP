@@ -1,14 +1,14 @@
 /* Controle de Cestas — tema "pinheiro e milho": verde-escuro profundo, amarelo de milho como único destaque */
 :root {
-  --bg: #eef3ee; --surface: #ffffff; --surface2: #f3f7f3; --text: #10231b; --muted: #556a5f;
-  --line: #d9e3db; --line-strong: #bccabf;
-  --brand: #0b5e43; --brand-2: #12805a; --brand-ink: #ffffff; --brand-soft: #dcefe4;
+  --bg: #f4f5f7; --surface: #ffffff; --surface2: #f7f8fa; --text: #1b2330; --muted: #5d6877;
+  --line: #e2e5ea; --line-strong: #c8cdd5;
+  --brand: #1d6b4f; --brand-2: #1d6b4f; --brand-ink: #ffffff; --brand-soft: #e8f0ec;
   --corn: #f4b73d; --corn-ink: #2b1d00;
-  --ok: #0f7a4f; --ok-bg: #dcf1e5; --warn: #7a4e00; --warn-bg: #fdf0cc; --bad: #b3261e; --bad-bg: #fde4e1;
-  --info: #1f5a78; --info-bg: #e0eff7;
+  --ok: #1d7a4f; --ok-bg: #e6f3ec; --warn: #8a5a00; --warn-bg: #fbf3dc; --bad: #b3261e; --bad-bg: #fbe9e7;
+  --info: #2a5f80; --info-bg: #e9f1f6;
   --shadow: 0 1px 2px rgba(16, 35, 27, .06), 0 6px 18px -8px rgba(16, 35, 27, .14);
   --radius: 18px; --radius-sm: 12px; --nav-h: 68px; --side-w: 244px;
-  --hero-a: #0f7650; --hero-b: #073d2c;
+  --hero-a: #2a3646; --hero-b: #1f2a38;
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme=light]) {
@@ -879,3 +879,20 @@ input, select, textarea { min-height: 42px; }
 .phead p { font-size: .9rem; }
 .crumb { font-size: .8rem; margin-bottom: 6px; }
 @media (min-width: 900px) { .crumb { display: none; } }
+
+/* corporativo: neutro, bordas finas, cantos discretos */
+:root { --radius: 4px; --radius-sm: 4px; }
+body { background: var(--bg); }
+.card { border-color: var(--line); }
+.kpi { border-color: var(--line); background: var(--surface); }
+.banner { border-radius: 4px; }
+.btn, button.btn, a.btn { border-radius: 4px; font-weight: 600; }
+input, select, textarea { border-width: 1px; border-color: var(--line-strong); }
+.card > h2, .card h2 { color: var(--text); }
+.phead h1 { font-weight: 650; }
+.badge, .pill, .chip { border-radius: 3px; }
+
+.card.hero::after { display: none; }
+.card.hero { padding: 18px; }
+.dt b { font-size: clamp(1.05rem, 3.6vw, 1.3rem); }
+.dt { border-left-width: 3px; padding: 12px; }
