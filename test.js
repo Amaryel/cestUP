@@ -239,6 +239,7 @@ eq('migração idempotente', JSON.stringify(E.migrate(JSON.parse(JSON.stringify(
   m.withdrawals.push({ id: 'w2', date: '2026-11-09', amount: 900, note: '' });
   const oc2 = E.ownerCapital(m);
   eq('retirou mais que colocou: o excedente é lucro', [oc2.toRecover, oc2.extra], [0, 150]);
+  eq('listas de compra: normaliza e mantém', (() => { const x = E.migrate({ v: 1, state: { lists: [{ id: 'l1', date: '2026-11-01', title: 'T', items: [{ pid: 'p', name: 'Sal', unit: 'kg', qty: 3, unitCost: 2, cost: 6, done: true }, { name: '' }] }] } }); return [x.lists.length, x.lists[0].items.length, x.lists[0].items[0].done, x.lists[0].total]; })(), [1, 1, true, 0]);
   eq('migração mantém aportes', E.migrate(JSON.parse(JSON.stringify(m))).contributions.length, 1);
   eq('aporte fora do período não entra', E.cashflow(m, '2026-11-05', '2026-11-30', hoje).contributed, 0);
   // despesas

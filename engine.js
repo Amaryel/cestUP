@@ -93,7 +93,7 @@
     return {
       settings: Object.assign({}, DEFAULT_SETTINGS),
       customers: [], suppliers: [], products: defaultProducts(),
-      purchases: [], sales: [], adjustments: [], counts: [], quotes: [], payables: [], withdrawals: [], contributions: [], expenses: []
+      purchases: [], sales: [], adjustments: [], counts: [], quotes: [], payables: [], withdrawals: [], contributions: [], expenses: [], lists: []
     };
   }
 
@@ -182,6 +182,14 @@
     out.expenses = (Array.isArray(st.expenses) ? st.expenses : []).filter(function (x) { return x && num(x.amount) > 0; }).map(function (x) {
       var o = { id: x.id || uid(), date: validISO(x.date) ? x.date : today(), amount: round2(x.amount), cat: EXPENSE_CATS.indexOf(x.cat) >= 0 ? x.cat : 'Outros', desc: String(x.desc || '').slice(0, 120), from: x.from === 'pessoal' ? 'pessoal' : 'caixa' };
       if (METHODS[x.method]) o.method = x.method; return o;
+    });
+    // listas de compra salvas (planejar reposição)
+    out.lists = (Array.isArray(st.lists) ? st.lists : []).filter(function (l) { return l && Array.isArray(l.items); }).map(function (l) {
+      return { id: l.id || uid(), date: validISO(l.date) ? l.date : today(), title: String(l.title || 'Lista de compras').slice(0, 120), kind: String(l.kind || '').slice(0, 12), total: round2(l.total),
+        items: l.items.filter(function (i) { return i && i.name; }).map(function (i) {
+          var o = { pid: i.pid || '', name: String(i.name).slice(0, 80), unit: String(i.unit || '').slice(0, 12), qty: num(i.qty), packs: i.packs ? num(i.packs) : 0, packLabel: String(i.packLabel || '').slice(0, 40), supplierId: i.supplierId || '', supplierName: String(i.supplierName || '').slice(0, 80), done: i.done === true };
+          if (i.unitCost != null && isFinite(num(i.unitCost))) { o.unitCost = round2(i.unitCost); o.cost = round2(i.cost); } return o;
+        }) };
     });
     // dinheiro que o dono colocou no negócio
     out.contributions = (Array.isArray(st.contributions) ? st.contributions : []).filter(function (w) { return w && num(w.amount) > 0; }).map(function (w) {

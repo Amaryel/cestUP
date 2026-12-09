@@ -174,7 +174,7 @@
     vendas: [['nova', 'Nova venda'], ['feitas', 'Vendas feitas'], ['cestas', 'Cestas vendidas']],
     compras: [['merc', 'Mercadoria'], ['desp', 'Despesa']],
     contas: [['caixa', 'Caixa'], ['receber', 'A receber'], ['lucro', 'Investimento'], ['pagar', 'A pagar'], ['desp', 'Despesas'], ['plano', 'Plano']],
-    estoque: [['pos', 'Posição'], ['conf', 'Conferência'], ['repor', 'Reposição'], ['ajuste', 'Ajustes']],
+    estoque: [['pos', 'Posição'], ['conf', 'Conferência'], ['repor', 'Reposição'], ['listas', 'Listas de compra'], ['ajuste', 'Ajustes']],
     cadastros: [['cli', 'Clientes'], ['prod', 'Produtos'], ['forn', 'Fornecedores']],
     config: [['empresa', 'Dados da empresa'], ['padroes', 'Padrões do negócio'], ['cobranca', 'Cobrança'], ['avisos', 'Notificações'], ['aparencia', 'Aparência'], ['conta', 'Conta e nuvem'], ['dados', 'Dados e backup'], ['sobre', 'Sobre']]
   };
@@ -2200,8 +2200,61 @@
   }
   /* botões do PDF: salvar (sempre baixa) e compartilhar (só onde o aparelho abre a folha de compartilhamento) */
   function pdfBtns(kind) {
-    return '<button class="btn" data-act="pdf-repl" data-kind="' + kind + '">Salvar PDF</button>' + (canShareFiles() ? '<button class="btn ghost" data-act="pdf-repl" data-kind="' + kind + '" data-share="1">Compartilhar PDF</button>' : '');
+    return '<button class="btn" data-act="save-repl" data-kind="' + kind + '">Salvar no app</button><button class="btn ghost" data-act="pdf-repl" data-kind="' + kind + '">Salvar PDF</button>' + (canShareFiles() ? '<button class="btn ghost" data-act="pdf-repl" data-kind="' + kind + '" data-share="1">Compartilhar PDF</button>' : '');
   }
+  /* ---------- listas de compra salvas no sistema ---------- */
+  function listTitle(kind) {
+    if (kind === 'min') return 'Reposição urgente';
+    if (kind === 'more') return 'Montar mais ' + planMore() + ' ' + plural(planMore(), 'cesta', 'cestas');
+    return 'Meta de ' + fin(planT()) + ' cestas';
+  }
+  function saveRepl(kind) {
+    var d = E.derive(S), rk = repKeep(repFor(kind, d), kind), items = [];
+    rk.groups.forEach(function (g) {
+      g.items.forEach(function (r) {
+        var o = { pid: r.pid, name: r.name, unit: r.unit, qty: r.qty, packs: r.packs || 0, packLabel: r.packLabel || '', supplierId: g.supplierId || '', supplierName: g.name, done: false };
+        if (r.unitCost != null) { o.unitCost = r.unitCost; o.cost = r.cost; } items.push(o);
+      });
+    });
+    if (!items.length) return toast('Não há itens marcados para salvar.');
+    S.lists.push({ id: E.uid(), date: E.today(), title: listTitle(kind), kind: kind, total: rk.total, items: items });
+    ui.ev = 'listas'; toast('Lista salva em Estoque › Listas de compra.'); commit();
+  }
+  function listStats(l) {
+    var done = l.items.filter(function (i) { return i.done; }), cost = function (a) { return Math.round(a.reduce(function (t, i) { return t + (i.cost || 0); }, 0) * 100) / 100; };
+    return { n: l.items.length, done: done.length, total: cost(l.items), doneCost: cost(done), left: cost(l.items.filter(function (i) { return !i.done; })) };
+  }
+  function listAsRp(l) {
+    var map = {}, groups = [];
+    l.items.forEach(function (i) {
+      var k = i.supplierId || ''; if (!map[k]) { map[k] = { supplierId: k, name: i.supplierName || 'Sem fornecedor definido', items: [], total: 0 }; groups.push(map[k]); }
+      map[k].items.push({ pid: i.pid, name: i.name, unit: i.unit, qty: i.qty, packs: i.packs, packLabel: i.packLabel, unitCost: i.unitCost == null ? null : i.unitCost, cost: i.cost || 0 }); map[k].total += i.cost || 0;
+    });
+    groups.forEach(function (g) { g.total = Math.round(g.total * 100) / 100; });
+    return { groups: groups, total: listStats(l).total };
+  }
+  function listasHTML() {
+    var h = '<section class="card"><h2>Listas de compra</h2><p class="sub"><small>Salve uma lista em Estoque › Reposição com "Salvar no app". Aqui você marca o que já comprou e acompanha o que falta.</small></p>';
+    if (!S.lists.length) return h + '<div class="empty">Nenhuma lista salva. Planeje a reposição e toque em "Salvar no app".</div><div class="actions"><button class="btn" data-act="est-view" data-v="repor">Planejar reposição</button></div></section>';
+    h += '</section>';
+    return h + S.lists.slice().reverse().map(function (l) {
+      var st = listStats(l), full = st.done === st.n, groups = listAsRp(l).groups, pct = st.n ? Math.round(st.done / st.n * 100) : 0;
+      return '<section class="card"><div class="head"><h2>' + esc(l.title) + '</h2>' + (full ? badge('ok', 'Tudo comprado') : badge('info', st.done + ' de ' + st.n)) + '</div>' +
+        '<p class="sub"><small>Salva em ' + E.fdate(l.date) + ' · estimado ' + E.money(st.total) + (st.done ? ' · já comprado ' + E.money(st.doneCost) : '') + ' · falta ' + E.money(st.left) + '</small></p>' +
+        '<div class="bar stack" role="img" aria-label="' + pct + '% comprado"><i class="later" style="width:' + pct + '%;background:var(--brand-2)"></i></div>' +
+        groups.map(function (g) {
+          return '<div class="rgroup"><div class="rhead"><b>' + esc(g.name) + '</b><span>' + E.money(g.total) + '</span></div>' + g.items.map(function (r) {
+            var it = l.items.filter(function (x) { return x.pid === r.pid && (x.supplierId || '') === g.supplierId; })[0] || {}, how = r.packs ? r.packs + ' × ' + (r.packLabel || 'embalagem') + ' (' + fin(r.qty) + ' ' + r.unit + ')' : fin(r.qty) + ' ' + r.unit;
+            return '<div class="rrow' + (it.done ? ' off' : '') + '"><input type="checkbox" class="rck" data-lt-list="' + l.id + '" data-lt-pid="' + r.pid + '" data-lt-sup="' + esc(g.supplierId) + '" aria-label="Já comprei ' + esc(r.name) + '"' + (it.done ? ' checked' : '') + '>' +
+              '<div class="rn"><b>' + esc(r.name) + '</b><small>comprar ' + how + '</small></div><div class="rp"><b>' + (r.unitCost == null ? '—' : E.money(r.cost)) + '</b></div></div>';
+          }).join('') + '</div>';
+        }).join('') +
+        '<div class="actions"><button class="btn small" data-act="list-pdf" data-id="' + l.id + '">Salvar PDF</button><button class="btn small ghost" data-act="list-copy" data-id="' + l.id + '">Copiar texto</button>' +
+        '<button class="btn small ghost" data-act="list-all" data-id="' + l.id + '">' + (full ? 'Desmarcar tudo' : 'Marcar tudo como comprado') + '</button>' +
+        '<button class="btn small danger" data-act="del" data-kind="list" data-id="' + l.id + '" data-label="Excluir lista">Excluir lista</button></div></section>';
+    }).join('');
+  }
+
   function planT() { var t = E.parseNum(ui.planT == null ? S.settings.target : ui.planT); return isNaN(t) || t < 0 ? 0 : t; }
   function planHTML(d) { var rp = E.replenish(S, planT(), d); return replHTML(rp, 'Nada a repor para essa meta.', 'plan'); }
   /* cestas novas por tipo de arroz: a pessoa informa quantas levam cada tipo */
@@ -2252,6 +2305,7 @@
   function viewEstoque(d) {
     var h = subSegHTML('estoque', 'Estoque', 'est-view'), v = evCurrent();
     if (v === 'repor') return h + estoqueReporHTML(d);
+    if (v === 'listas') return h + listasHTML();
     if (v === 'ajuste') return h + estoqueAjusteHTML(d);
     if (v === 'conf') return h + estoqueConfHTML(d);
     return h + estoquePosicaoHTML(d);
@@ -2668,6 +2722,7 @@
   /* ---------- exclusões ---------- */
   function doDelete(kind, id) {
     if (kind === 'sale') { S.sales = S.sales.filter(function (s) { return s.id !== id; }); ui.saleOpen = null; }
+    else if (kind === 'list') S.lists = S.lists.filter(function (x) { return x.id !== id; });
     else if (kind === 'quote') S.quotes = S.quotes.filter(function (q) { return q.id !== id; });
     else if (kind === 'purchase') { S.purchases = S.purchases.filter(function (p) { return p.id !== id; }); S.payables = S.payables.filter(function (b) { return b.purchaseId !== id; }); }
     else if (kind === 'bill') { S.payables = S.payables.filter(function (b) { return b.id !== id; }); S.purchases.forEach(function (pu) { if (pu.payableId === id) delete pu.payableId; }); }
@@ -2802,6 +2857,10 @@
     if (act === 'conf-clear') { var cc = confState(); cc.counts = {}; cc.skip = {}; confSave(); return render(); }
     if (act === 'conf-new') { ui.conf = null; confState(); return render(); }
     if (act === 'est-view') { ui.ev = b.dataset.v; return render(); }
+    if (act === 'save-repl') return saveRepl(b.dataset.kind);
+    if (act === 'list-copy') { var l1 = E.byId(S.lists, b.dataset.id); return l1 && copyText(replText(listAsRp(l1), l1.title, true)); }
+    if (act === 'list-pdf') { var l2 = E.byId(S.lists, b.dataset.id); return l2 && shareListPdf(replPdfDoc(listAsRp(l2), l2.title, true, E.fdate(l2.date)), 'Lista ' + l2.date, false); }
+    if (act === 'list-all') { var l3 = E.byId(S.lists, b.dataset.id); if (!l3) return; var all = l3.items.every(function (i) { return i.done; }); l3.items.forEach(function (i) { i.done = !all; }); return commit(); }
     if (act === 'pdf-repl') {
       var dd = E.derive(S), kd = b.dataset.kind, day = E.fdate(E.today()), rk = repKeep(repFor(kd, dd), kd);
       if (kd === 'min') return shareListPdf(replPdfDoc(rk, 'Reposição urgente', false, day), 'Reposicao urgente ' + E.today(), !!b.dataset.share);
@@ -3118,6 +3177,11 @@
       var kk = e.target.dataset.roff, of = repOff(kk); if (e.target.checked) delete of[e.target.dataset.pid]; else of[e.target.dataset.pid] = true;
       var dx = E.derive(S), box = kk === 'more' ? $('#planMoreOut') : kk === 'min' ? $('#planMinOut') : $('#planOut');
       if (box) box.innerHTML = kk === 'more' ? moreOutHTML(dx) : kk === 'min' ? replHTML(E.replenish(S, S.settings.minCover, dx), 'O estoque está no mínimo ou acima. Nada urgente.', 'min') : planHTML(dx);
+      return;
+    }
+    if (e.target.dataset && e.target.dataset.ltList) {
+      var ld = e.target.dataset, ll = E.byId(S.lists, ld.ltList);
+      if (ll) { ll.items.forEach(function (i) { if (i.pid === ld.ltPid && (i.supplierId || '') === (ld.ltSup || '')) i.done = e.target.checked; }); commit(); }
       return;
     }
     if (e.target.dataset && e.target.dataset.optinc) { var sk = planSkip(); sk[e.target.dataset.optinc] = !e.target.checked; planSkipSave(); var po = $('#planMoreOut'); if (po) po.innerHTML = moreOutHTML(E.derive(S)); return; }
