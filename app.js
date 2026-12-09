@@ -649,7 +649,7 @@
       '<div class="actions"><button class="btn" data-act="go" data-tab="reposicao" data-sub="repor">Planejar reposição</button></div></section>';
   }
   function dashNextRecvHTML() {
-    var hoje = E.today(), next = E.nextParcels(S, 8), h = '<section class="card"><div class="chead"><h2>Próximos recebimentos</h2><button type="button" class="linkbtn under" data-act="go" data-tab="contas" data-sub="receber">Ver todos</button></div>';
+    var hoje = E.today(), next = E.nextParcels(S, 5), h = '<section class="card"><div class="chead"><h2>Próximos recebimentos</h2><button type="button" class="linkbtn under" data-act="go" data-tab="contas" data-sub="receber">Ver todos</button></div>';
     if (!next.length) return h + '<div class="empty">Nenhuma parcela em aberto.</div></section>';
     return h + '<div class="tscroll"><table class="dtab"><thead><tr><th>Vence</th><th>Cliente</th><th class="hm">Parcela</th><th class="num">Valor</th><th></th></tr></thead><tbody>' + next.map(function (r) {
       return '<tr><td class="dd"><b>' + E.fdate(r.parcel.due).slice(0, 5) + '</b><br><small>' + dueTxt(r.parcel.due, hoje) + '</small></td><td class="cl">' + esc(custName(r.customerId)) + '</td><td class="hm"><small>' + esc(parcelTag(r)) + ' · feira ' + E.fdate(r.sale.date).slice(0, 5) + '</small></td><td class="num"><b>' + E.money(E.aberto(r.parcel)) + '</b></td>' +

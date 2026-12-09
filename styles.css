@@ -1013,3 +1013,31 @@ body[data-tab=clientes] .grid.two .big { font-size: 1.5rem; }
   .tree .tm .nb { position: static; }
 }
 .brand h1 { font-family: inherit; }
+.crow .cn { flex: 1 1 auto; }
+
+/* ---------- padrão de alinhamento e botões ----------
+   Regras únicas: botão nunca quebra palavra; alturas fixas (padrão 44, pequeno 36);
+   linha de lista = texto flexível à esquerda + valor colado à direita; nada ultrapassa o cartão. */
+.btn, .btn.small, .linkbtn, .seg button, .dquick button, .dtab .btn { white-space: nowrap; word-break: normal; overflow-wrap: normal; hyphens: none; }
+.btn.small { min-height: 36px; padding: 4px 12px; font-size: .88rem; }
+.actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.card { min-width: 0; }
+.cf-row b, .line span:last-child, .zr b, .sq b, .cv b { white-space: nowrap; }
+.dtab td.act { width: 1%; white-space: nowrap; }
+.dtab td.act .btns { flex-wrap: nowrap; }
+.dash .c6 .dtab .hm { display: none; }
+/* lista com seleção (Clientes): a barra verde fica dentro da linha, sem encostar na borda do cartão */
+.md-list .crows { margin: 0 -10px; }
+.md-list .crow { position: relative; padding: 10px 10px 10px 14px; border-radius: 8px; border-bottom-color: transparent; }
+.md-list .crow:not(:last-child)::after { content: ""; position: absolute; left: 14px; right: 10px; bottom: 0; height: 1px; background: var(--line); }
+.md-list .crow[aria-current] { box-shadow: none; }
+.md-list .crow[aria-current]::before { content: ""; position: absolute; left: 4px; top: 10px; bottom: 10px; width: 3px; border-radius: 3px; background: var(--brand); }
+.md-list .crow[aria-current]::after { display: none; }
+@media (max-width: 520px) {
+  .seg.four { grid-template-columns: repeat(4, max-content); justify-content: space-between; }
+  .seg.four button { padding: 0 10px; font-size: .9rem; }
+  .brand { flex: 1 1 auto; min-width: 0; margin-right: 8px; }
+  .brand h1 { overflow: hidden; text-overflow: ellipsis; }
+}
+.md { margin-top: 14px; }
+.top-actions { margin-left: 12px; }
