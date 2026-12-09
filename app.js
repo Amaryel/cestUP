@@ -667,7 +667,7 @@
   }
   function dashSalesRecentHTML() {
     var rows = S.sales.slice().sort(function (a, b) { return a.date < b.date ? 1 : a.date > b.date ? -1 : 0; }).slice(0, 6);
-    var h = '<section class="card"><div class="chead"><h2>Últimas vendas</h2><button type="button" class="linkbtn under" data-act="go" data-tab="vendas" data-sub="feitas">Ver todas</button></div>';
+    var h = '<section class="card"><div class="chead"><h2>Últimas vendas</h2><button type="button" class="linkbtn under" data-act="sales-all">Ver todas</button></div>';
     if (!rows.length) return h + '<div class="empty">Nenhuma venda registrada.</div></section>';
     return h + '<div class="tscroll"><table class="dtab"><thead><tr><th>Data</th><th>Cliente</th><th class="hm num">Cestas</th><th class="num">Total</th><th class="hm num">Lucro</th><th>Situação</th></tr></thead><tbody>' + rows.map(function (x) {
       var open = (x.parcels || []).reduce(function (a, p) { return a + E.aberto(p); }, 0), pr = E.saleProfit(x);
@@ -1121,7 +1121,7 @@
   }
 
   /* ---------- vendas feitas ---------- */
-  function vfDraft() { return ui.vf || (ui.vf = { p: 'mes', cust: '', st: 'todas' }); }
+  function vfDraft() { return ui.vf || (ui.vf = { p: 'tudo', cust: '', st: 'todas' }); }
   function payLinesHTML(s, p) {
     var list = E.paysOf(s, p), de = ui.dateEdit;
     if (!list.length) return '';
@@ -3008,6 +3008,7 @@
     if (act === 'pay-from') { if (ui.payDlg) { ui.payDlg.from = b.dataset.m; renderPay(); } return; }
     if (act === 'pay-bill') { var bl = E.byId(S.payables, b.dataset.id); if (bl) openPay({ kind: 'bill', billId: bl.id, total: E.billOpen(bl), title: bl.desc }); return; }
     if (act === 'undo-bill') { var bu = E.byId(S.payables, b.dataset.id); if (bu) { E.undoBill(bu); toast('Pagamento desfeito.'); commit(); } return; }
+    if (act === 'sales-all') { ui.vf = { p: 'tudo', cust: '', st: 'todas' }; ui.saleOpen = null; return go('vendas', 'feitas'); }
     if (act === 'set-method') { var rf; try { rf = JSON.parse(b.dataset.ref); } catch (x) { rf = null; } if (E.setMethod(S, rf, b.dataset.m)) { toast('Marcado como ' + E.methodName(b.dataset.m) + '.'); commit(); } return; }
     if (act === 'ct-focus') { var cf0 = $('#k-amount'); if (cf0) { cf0.scrollIntoView({ block: 'center' }); cf0.focus(); } return; }
     if (act === 'purch-from') { var pf = E.byId(S.purchases, b.dataset.id); if (pf) { if (pf.paidFrom === 'pessoal') delete pf.paidFrom; else pf.paidFrom = 'pessoal'; toast(pf.paidFrom === 'pessoal' ? 'Compra marcada como paga do seu bolso.' : 'Compra marcada como paga do caixa da feira.'); commit(); } return; }
