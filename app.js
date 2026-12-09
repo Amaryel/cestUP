@@ -770,7 +770,7 @@
   }
   function lastBasketText(cid) {
     var ls = lastSaleOf(cid); if (!ls) return '';
-    var parts = E.groupKeys(S).map(function (k) {
+    var parts = brandKeys().map(function (k) {
       var mode = E.detectGroup(S, k, ls.items), mem = E.groupMembers(S, k);
       if (!mem.some(function (p) { return E.num(ls.items[p.id]) > 0; })) return '';
       var nm = mode === 'mix' ? 'misturado' : (prod(mode) || {}).name; return nm ? E.GROUPS[k] + ': ' + nm : '';
@@ -779,7 +779,7 @@
   }
   function applyLastBasket(items, cid) {
     var ls = lastSaleOf(cid), picked = {}; if (!ls) return { picked: picked, date: '' };
-    E.groupKeys(S).forEach(function (k) {
+    brandKeys().forEach(function (k) {
       var mem = E.groupMembers(S, k), tot = E.groupTotal(S, k), sum = mem.reduce(function (a, p) { return a + E.num(ls.items[p.id]); }, 0);
       if (!(sum > 0) || Math.abs(sum - tot) > 1e-6) return;
       mem.forEach(function (p) { items[p.id] = E.num(ls.items[p.id]); }); picked[k] = true;
@@ -787,6 +787,9 @@
     return { picked: picked, date: Object.keys(picked).length ? ls.date : '' };
   }
 
+  /* marca = mais de um produto no mesmo item (arroz PB e branco). Com um produto só, é item comum e a quantidade é livre. */
+  function brandGroup(p) { return !!(p && p.group && E.groupMembers(S, p.group).length > 1); }
+  function brandKeys() { return E.groupKeys(S).filter(function (k) { return E.groupMembers(S, k).length > 1; }); }
   function saleQty() { var q = E.parseNum(ui.sale.qty); return isNaN(q) ? 0 : q; }
 
   function groupLabel(k) { return E.GROUPS[k].toLowerCase(); }
@@ -794,7 +797,7 @@
   /* passos: cada grupo (arroz, feijão...) é um passo; cada produto avulso da cesta é outro */
   function pdvSteps() {
     var d = ui.sale, steps = [], seen = {};
-    E.groupKeys(S).forEach(function (k) { steps.push({ t: 'g', k: k }); E.groupMembers(S, k).forEach(function (p) { seen[p.id] = 1; }); });
+    brandKeys().forEach(function (k) { steps.push({ t: 'g', k: k }); E.groupMembers(S, k).forEach(function (p) { seen[p.id] = 1; }); });
     S.products.forEach(function (p) {
       if (seen[p.id] || (p.inactive && !(E.num(d.items[p.id]) > 0))) return;
       if (E.num(d.items[p.id]) > 0 || E.num(p.perBasket) > 0) steps.push({ t: 'p', id: p.id });
@@ -803,12 +806,12 @@
   }
   function pdvOthers() {
     var d = ui.sale, seen = {};
-    E.groupKeys(S).forEach(function (k) { E.groupMembers(S, k).forEach(function (p) { seen[p.id] = 1; }); });
+    brandKeys().forEach(function (k) { E.groupMembers(S, k).forEach(function (p) { seen[p.id] = 1; }); });
     return S.products.filter(function (p) { return !seen[p.id] && !p.inactive && !(E.num(d.items[p.id]) > 0) && !(E.num(p.perBasket) > 0); }).sort(byName);
   }
   function pdvQtyHTML(p, d, stock, big) {
     var per = E.num(d.items[p.id]), need = E.round2(saleQty() * per), have = stock[p.id], bad = per > 0 && need > have + 1e-9;
-    var editable = !p.group || (d.grp[p.group] || 'mix') === 'mix', std = E.num(p.perBasket);
+    var editable = !brandGroup(p) || (d.grp[p.group] || 'mix') === 'mix', std = E.num(p.perBasket);
     return '<div class="pdv-qty' + (bad ? ' bad' : '') + (big ? ' big' : '') + '"><div class="pdv-pname"><b>' + esc(p.name) + '</b><small>' + (std > 0 ? 'Padrão da cesta: ' + fin(std) + ' ' + esc(p.unit) : 'Fora do padrão da cesta') + '</small></div>' +
       '<div class="pdv-ctl"><button type="button" class="btn ghost" data-act="pdv-item" data-id="' + p.id + '" data-d="-1" aria-label="Menos um ' + esc(p.name) + '"' + (editable ? '' : ' disabled') + '>−</button>' +
       '<input type="text" inputmode="decimal" aria-label="' + esc(p.name) + ' por cesta" data-item="' + p.id + '" value="' + fin(per) + '"' + (editable ? '' : ' readonly') + '>' +
@@ -854,18 +857,28 @@
     h += '<div class="pdv-nav"><button type="button" class="btn ghost" data-act="pdv-prev"' + (d.step === 0 ? ' disabled' : '') + '>‹ Anterior</button><button type="button" class="btn" data-act="pdv-next">' + (last ? 'Conferir cupom' : 'Próximo ›') + '</button></div>';
     return h;
   }
+  /* observação do cliente (marcas preferidas) e a última cesta dele, para comparar na hora da venda */
+  function pdvCustHTML() {
+    var c = ui.sale.customerId ? E.byId(S.customers, ui.sale.customerId) : null; if (!c) return '';
+    var ls = lastSaleOf(c.id), h = '';
+    if (c.note) h += '<div class="pdv-note"><small>Observação do cliente</small><b>' + esc(c.note) + '</b></div>';
+    if (ls) h += '<div class="pdv-note last"><small>Última cesta · ' + E.fdate(ls.date) + ' · ' + fin(ls.qty) + ' ' + plural(ls.qty, 'cesta', 'cestas') + '</small><b>comparada abaixo, no cupom</b></div>';
+    return h;
+  }
   /* cupom: o que já está na cesta; tocar numa linha volta para aquele item */
   function pdvReceiptHTML() {
-    var d = ui.sale, steps = pdvSteps(), q = saleQty(), rows = '';
+    var d = ui.sale, steps = pdvSteps(), q = saleQty(), rows = '', ls = d.customerId ? lastSaleOf(d.customerId) : null;
     steps.forEach(function (st, i) {
       var list = st.t === 'p' ? [E.byId(S.products, st.id)] : E.groupMembers(S, st.k);
       list.forEach(function (p) {
         var per = p ? E.num(d.items[p.id]) : 0; if (!p || !(per > 0)) return;
-        rows += '<button type="button" class="pdv-line' + (i === (d.step || 0) ? ' on' : '') + '" data-act="pdv-go" data-i="' + i + '"><span>' + esc(p.name) + '</span><span class="n">' + fin(per) + ' × ' + fin(q) + ' = <b>' + fin(E.round2(per * q)) + '</b> ' + esc(p.unit) + '</span></button>';
+        var was = ls ? E.num(ls.items[p.id]) : null, chg = ls && Math.abs(was - per) > 1e-9;
+        rows += '<button type="button" class="pdv-line' + (i === (d.step || 0) ? ' on' : '') + (chg ? ' chg' : '') + '" data-act="pdv-go" data-i="' + i + '"><span>' + esc(p.name) + (chg ? '<small class="was">última: ' + (was > 0 ? fin(was) : 'não levou') + '</small>' : '') + '</span><span class="n">' + fin(per) + ' × ' + fin(q) + ' = <b>' + fin(E.round2(per * q)) + '</b> ' + esc(p.unit) + '</span></button>';
       });
     });
+    var gone = ls ? S.products.filter(function (p) { return E.num(ls.items[p.id]) > 0 && !(E.num(d.items[p.id]) > 0); }) : [];
     var others = pdvOthers();
-    return (rows ? '<div class="pdv-lines">' + rows + '</div>' : '<div class="empty">Cesta vazia.</div>') + (others.length ? '<details class="erp-more pdv-add"><summary>Adicionar outro produto (' + others.length + ')</summary><div class="field"><select data-pdv-add aria-label="Adicionar outro produto"><option value="">Escolha o produto…</option>' + others.map(function (p) { return '<option value="' + p.id + '">' + esc(p.name) + '</option>'; }).join('') + '</select></div></details>' : '');
+    return (rows ? '<div class="pdv-lines">' + rows + '</div>' : '<div class="empty">Cesta vazia.</div>') + (gone.length ? '<div class="pdv-gone"><small>Levava na última e saiu desta cesta:</small>' + gone.map(function (p) { return '<span>' + esc(p.name) + ' (' + fin(E.num(ls.items[p.id])) + ')</span>'; }).join('') + '</div>' : '') + (others.length ? '<details class="erp-more pdv-add"><summary>Adicionar outro produto (' + others.length + ')</summary><div class="field"><select data-pdv-add aria-label="Adicionar outro produto"><option value="">Escolha o produto…</option>' + others.map(function (p) { return '<option value="' + p.id + '">' + esc(p.name) + '</option>'; }).join('') + '</select></div></details>' : '');
   }
   function saleTotalsHTML() {
     var d = ui.sale, q = saleQty(), pr = E.parseNum(d.price), tot = saleTotalNow(), adv = E.swapAdvice(S, d.items, pr), h = '<dl class="erp-tot">';
@@ -1121,7 +1134,7 @@
     return h;
   }
 
-  function refreshSaleDyn() { var a = $('#saleCheck'), b = $('#salePreview'), c = $('#payBox'), w = $('#saleSwap'), s = $('#saleStatus'), t = $('#saleTotal'); if (a) a.innerHTML = saleCheckHTML(); if (b) b.innerHTML = salePreviewHTML(); if (c) c.innerHTML = payBoxHTML(); if (w) w.innerHTML = saleSwapHTML(); if (s) s.innerHTML = saleStatusHTML(); if (t) t.textContent = E.money(saleTotalNow()); var tt = $('#saleTotals'); if (tt) tt.innerHTML = saleTotalsHTML(); var rc = $('#saleReceipt'); if (rc) rc.innerHTML = pdvReceiptHTML(); var si = $('#saleItems'); if (si && !si.contains(document.activeElement)) si.innerHTML = saleItemsHTML(); if (ui.saleModal) refreshCheckout(); }
+  function refreshSaleDyn() { var a = $('#saleCheck'), b = $('#salePreview'), c = $('#payBox'), w = $('#saleSwap'), s = $('#saleStatus'), t = $('#saleTotal'); if (a) a.innerHTML = saleCheckHTML(); if (b) b.innerHTML = salePreviewHTML(); if (c) c.innerHTML = payBoxHTML(); if (w) w.innerHTML = saleSwapHTML(); if (s) s.innerHTML = saleStatusHTML(); if (t) t.textContent = E.money(saleTotalNow()); var tt = $('#saleTotals'); if (tt) tt.innerHTML = saleTotalsHTML(); var rc = $('#saleReceipt'); if (rc) rc.innerHTML = pdvReceiptHTML(); var pc = $('#pdvCust'); if (pc) pc.innerHTML = pdvCustHTML(); var si = $('#saleItems'); if (si && !si.contains(document.activeElement)) si.innerHTML = saleItemsHTML(); if (ui.saleModal) refreshCheckout(); }
   /* no computador, o campo da quantidade já fica pronto para digitar; no celular não abre o teclado sozinho */
   function pdvFocus() { if (!(window.matchMedia && window.matchMedia('(min-width: 900px)').matches)) return; var i = document.querySelector('#saleItems input[data-item]:not([readonly])'); if (i) { i.focus(); i.select(); } }
   function refreshSaleItems() { var a = $('#saleItems'); if (a) a.innerHTML = saleItemsHTML(); refreshSaleDyn(); }
@@ -1165,7 +1178,7 @@
       '<div class="field"><input id="s-qty" type="text" inputmode="numeric" data-bind="sale.qty" value="' + esc(d.qty) + '"></div>' +
       '<button type="button" class="btn ghost" data-act="sale-qty" data-d="1" aria-label="Mais uma cesta">+</button></div></div></section>' +
 
-      '<div class="pdv-main"><section class="pdv-stage" aria-label="Montagem da cesta"><div id="saleItems">' + saleItemsHTML() + '</div></section>' +
+      '<div id="pdvCust">' + pdvCustHTML() + '</div><div class="pdv-main"><section class="pdv-stage" aria-label="Montagem da cesta"><div id="saleItems">' + saleItemsHTML() + '</div></section>' +
 
       '<aside class="pdv-cupom" aria-label="Cupom"><header><h2>Cupom</h2><span id="saleStatus">' + saleStatusHTML() + '</span></header>' +
       '<div id="saleReceipt">' + pdvReceiptHTML() + '</div><div id="saleTotals">' + saleTotalsHTML() + '</div>' +
@@ -1501,8 +1514,8 @@
   function newCustDraft() { return { id: null, name: '', phone: '', address: '', note: '', vars: {}, modsStr: {} }; }
   function custDraftFrom(c) {
     var ms = {}, vars = {};
-    Object.keys(c.mods || {}).forEach(function (pid) { var p = prod(pid); if (p && !p.group) ms[pid] = fin(c.mods[pid]); });
-    E.groupKeys(S).forEach(function (k) {
+    Object.keys(c.mods || {}).forEach(function (pid) { var p = prod(pid); if (p && !brandGroup(p)) ms[pid] = fin(c.mods[pid]); });
+    brandKeys().forEach(function (k) {
       if (E.groupMembers(S, k).some(function (p) { return c.mods && c.mods[p.id] != null; })) { var m = E.detectGroup(S, k, c.mods || {}); if (m !== 'mix') vars[k] = m; }
     });
     return { id: c.id, name: c.name, phone: c.phone, address: c.address, note: c.note, vars: vars, modsStr: ms };
@@ -1513,7 +1526,7 @@
       if (E.groupMembers(S, k).some(function (p) { return c.mods[p.id] != null; })) { var m = E.detectGroup(S, k, c.mods); if (m !== 'mix') parts.push(groupLabel(k) + ': só ' + (prod(m) || {}).name); }
     });
     Object.keys(c.mods).forEach(function (pid) {
-      var p = prod(pid); if (!p || p.group) return;
+      var p = prod(pid); if (!p || brandGroup(p)) return;
       parts.push(E.num(c.mods[pid]) === 0 ? 'sem ' + p.name : p.name + ': ' + fin(c.mods[pid]));
     });
     return parts.join('; ');
@@ -1588,11 +1601,11 @@
         '<div class="row"><div class="field"><label for="c-phone">Telefone</label><input id="c-phone" type="tel" data-bind="cust.phone" value="' + esc(cd.phone) + '"></div>' +
         '<div class="field"><label for="c-addr">Endereço</label><input id="c-addr" type="text" data-bind="cust.address" value="' + esc(cd.address) + '"></div></div>' +
         '<div class="field"><label for="c-note">Observação</label><input id="c-note" type="text" data-bind="cust.note" value="' + esc(cd.note) + '"></div>' +
-        E.groupKeys(S).map(function (k) {
+        brandKeys().map(function (k) {
           return '<div class="field"><label for="c-grp-' + k + '">Tipo de ' + groupLabel(k) + '</label><select id="c-grp-' + k + '" data-bind="cust.vars.' + k + '"><option value="">Sem preferência (padrão da cesta)</option>' + E.groupMembers(S, k).map(function (p) { return '<option value="' + p.id + '"' + (cd.vars[k] === p.id ? ' selected' : '') + '>Só ' + esc(p.name) + '</option>'; }).join('') + '</select></div>';
         }).join('') +
         '<details><summary>Itens que troca ou não quer</summary><small>Deixe em branco para usar o padrão. Use 0 para tirar o item.</small><div class="items-edit" style="margin-top:8px">' +
-        S.products.filter(function (p) { return !p.group; }).map(function (p) {
+        S.products.filter(function (p) { return !brandGroup(p); }).map(function (p) {
           return '<div class="ie"><span>' + esc(p.name) + '<small>padrão ' + fin(p.perBasket) + ' ' + p.unit + '</small></span><input type="text" inputmode="decimal" aria-label="' + esc(p.name) + ' para este cliente" data-cmod="' + p.id + '" value="' + esc(cd.modsStr[p.id] || '') + '"></div>';
         }).join('') + '</div></details>' +
         '<div id="custMsg">' + msgHTML('cust') + '</div>' +
@@ -1619,7 +1632,7 @@
       mods[pid] = n;
     });
     if (bad) { setMsg('cust', 'bad', 'Quantidade inválida em ' + bad + '.'); $('#custMsg').innerHTML = msgHTML('cust'); return; }
-    E.groupKeys(S).forEach(function (k) { if (cd.vars[k]) E.setGroupMode(S, k, cd.vars[k], mods); });
+    brandKeys().forEach(function (k) { if (cd.vars[k]) E.setGroupMode(S, k, cd.vars[k], mods); });
     var rec = cd.id ? E.byId(S.customers, cd.id) : null;
     if (rec) { rec.name = name; rec.phone = cd.phone.trim(); rec.address = cd.address.trim(); rec.note = cd.note.trim(); rec.mods = mods; }
     else S.customers.push({ id: E.uid(), name: name, phone: cd.phone.trim(), address: cd.address.trim(), note: cd.note.trim(), mods: mods });
@@ -2721,6 +2734,17 @@
     setMsg('biz', 'ok', 'Dados salvos.'); toast('Dados da empresa salvos.'); commit();
   }
 
+  var PRE_KEY = 'controle-cestas:pre-recompose';
+  function recomposeHTML() {
+    var pl = E.recomposePlan(S), snap = ''; try { snap = localStorage.getItem(PRE_KEY) || ''; } catch (e) { /* ignore */ }
+    var h = '';
+    if (pl.sets.length) h += '<h3 style="margin:16px 0 4px">Um produto por item</h3><p class="sub"><small>Hoje estes itens estão cadastrados por marca. Eles viram um produto só: o estoque e o histórico são somados e a marca que cada cliente levou na última compra fica anotada na observação dele.</small></p><div class="rv-list">' +
+      pl.sets.map(function (s) { return '<div class="rv-row"><span><b>' + esc(s.name) + '</b><small>' + s.products.map(function (p) { return esc(p.name); }).join(' + ') + '</small></span><b>' + fin(s.qty) + '</b></div>'; }).join('') + '</div>' +
+      '<p class="sub"><small>' + pl.customers + ' ' + plural(pl.customers, 'cliente recebe', 'clientes recebem') + ' a marca na observação. Uma cópia de segurança é guardada neste aparelho para desfazer.</small></p>' +
+      '<div class="actions"><button type="button" class="btn ' + (ui.armRecompose ? 'danger armed' : '') + '" data-act="recompose-apply">' + (ui.armRecompose ? 'Confirmar: unificar ' + pl.sets.length + ' ' + plural(pl.sets.length, 'item', 'itens') + ' e anotar os clientes' : 'Unificar marcas e anotar nos clientes') + '</button></div>';
+    if (snap) h += '<div class="actions"><button type="button" class="btn ghost small" data-act="recompose-undo">Desfazer a última unificação</button></div>';
+    return h;
+  }
   function stdCardHTML() {
     var pl = E.planStandard(S), n = pl.rows.filter(function (r) { return r.status === 'change'; }).length, miss = pl.rows.filter(function (r) { return r.status === 'missing'; }).length;
     var h = '<section class="card"><h2>Feira padrão</h2><p class="sub"><small>É o que vai em cada cesta. As vendas partem desta lista e o sistema confere antes de fechar. Onde há marcas, você escolhe uma na venda.</small></p><div class="rv-list">';
@@ -2734,6 +2758,7 @@
     h += '</div>';
     if (pl.extras.length) h += '<p class="sub"><small>Fora da feira padrão, mas ainda na cesta (confira no Cadastro): ' + pl.extras.map(function (x) { return esc(x.name) + ' (' + fin(x.qty) + ')'; }).join(', ') + '.</small></p>';
     if (miss) h += '<p class="sub"><small>Itens "não encontrados": cadastre o produto com esse nome em Cadastros › Produtos.</small></p>';
+    h += recomposeHTML();
     return h + '<div class="actions">' + (n ? '<button type="button" class="btn" data-act="std-apply">Ajustar ' + n + ' ' + plural(n, 'item', 'itens') + ' para a feira padrão</button>' : '<span class="badge ok">Cadastro igual à feira padrão</span>') + '</div></section>';
   }
 
@@ -3171,6 +3196,16 @@
       refreshSaleItems(); toast('Troca aplicada na cesta.'); return;
     }
     if (act === 'sale-term') { ui.sale.term = b.dataset.v; ui.sale.dues = {}; var stb = $('#ckTerm'); if (stb) stb.innerHTML = saleTermHTML(); return refreshCheckout(); }
+    if (act === 'recompose-apply') {
+      if (!ui.armRecompose) { ui.armRecompose = true; return render(); }
+      ui.armRecompose = false;
+      try { localStorage.setItem(PRE_KEY, JSON.stringify({ v: 1, state: S })); } catch (e) { toast('Sem espaço para a cópia de segurança. Nada foi alterado.'); return render(); }
+      var rr = E.applyRecompose(S); ui.sale = null; toast(rr.merged + ' ' + plural(rr.merged, 'item unificado', 'itens unificados') + ' · ' + rr.customers + ' ' + plural(rr.customers, 'cliente anotado', 'clientes anotados') + '.'); return commit();
+    }
+    if (act === 'recompose-undo') {
+      var sv = null; try { sv = localStorage.getItem(PRE_KEY); } catch (e) { /* ignore */ }
+      if (!sv) return; S = E.migrate(JSON.parse(sv)); try { localStorage.removeItem(PRE_KEY); } catch (e) { /* ignore */ } ui.sale = null; toast('Unificação desfeita.'); return commit();
+    }
     if (act === 'std-apply') { var np = E.planStandard(S), nn = E.applyStandard(S, np); toast(nn + ' ' + plural(nn, 'item ajustado', 'itens ajustados') + ' para a feira padrão.'); ui.sale = null; return commit(); }
     if (act === 'sale-review-ok') { ui.saleModal = { step: 'checkout' }; renderSaleModal(); var fc = document.querySelector('#saleModal [data-act="sale-confirm"]'); if (fc) fc.focus(); return; }
     if (act === 'sale-confirm') return confirmSale();

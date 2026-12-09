@@ -531,8 +531,8 @@ eq('migração idempotente', JSON.stringify(E.migrate(JSON.parse(JSON.stringify(
   w.products.find(p => p.id === 'p_oleo').perBasket = 1; w.products.find(p => p.id === 'p_sabonete').perBasket = 0;
   const pl = E.planStandard(w);
   const ch = pl.rows.filter(r => r.status === 'change').map(r => r.label).sort();
-  eq('feira padrão aponta o que difere', ch, ['Sabonete', 'Sabão em barra', 'Óleo de soja']);
-  eq('aplica os ajustes', E.applyStandard(w, pl), 3);
+  eq('feira padrão aponta o que difere', ch, ['Manteiga (vai em sacola separada)', 'Sabonete', 'Sabão em barra', 'Óleo de soja']);
+  eq('aplica os ajustes', E.applyStandard(w, pl), 4);
   eq('óleo 2, sabonete 2, sabão em barra (grupo) 1', [w.products.find(p => p.id === 'p_oleo').perBasket, w.products.find(p => p.id === 'p_sabonete').perBasket, E.groupTotal(w, 'sabao')], [2, 2, 1]);
   eq('depois de aplicar, nada a ajustar', E.planStandard(w).rows.filter(r => r.status === 'change').length, 0);
   eq('Sabão em barra vira grupo', w.products.find(p => p.id === 'p_sabao_barra').group, 'sabao');
@@ -718,6 +718,20 @@ eq('migração idempotente', JSON.stringify(E.migrate(JSON.parse(JSON.stringify(
   E.receiveParcel(q, '2026-12-03');
   ok('receber sem valor continua quitando tudo', E.aberto(q) === 0 && q.paid);
 }
+}
+
+{ // unificar marcas: um produto por item, marca preferida vai na observação do cliente
+  const w = E.migrate(JSON.parse(JSON.stringify(E.newState()))); w.sales = []; w.customers = [{ id: 'cA', name: 'Ana', phone: '', address: '', note: 'Entrega à tarde', mods: {} }, { id: 'cB', name: 'Beto', phone: '', address: '', note: '', mods: {} }, { id: 'cC', name: 'Caio', phone: '', address: '', note: '', mods: {} }];
+  const mk = (id, cid, date, items) => ({ id, date, customerId: cid, qty: 1, price: 340, items, parcels: [] });
+  w.sales.push(mk('v1', 'cA', '2026-11-01', { p_arroz_br: 12 }), mk('v2', 'cA', '2026-11-10', { p_arroz_pb: 12 }), mk('v3', 'cB', '2026-11-05', { p_arroz_br: 12 }));
+  const stockBefore = E.derive(w).stock, tot0 = E.round2((stockBefore.p_arroz_pb || 0) + (stockBefore.p_arroz_br || 0));
+  const pl = E.recomposePlan(w); eq('detecta o arroz com duas marcas', [pl.sets.length >= 1, pl.sets[0].name, pl.sets[0].products.length, pl.customers], [true, 'Arroz', 2, 2]);
+  const res = E.applyRecompose(w);
+  eq('arroz vira um produto só', w.products.filter(p => /arroz/i.test(p.name)).map(p => [p.name, p.perBasket]), [['Arroz', 12]]);
+  eq('estoque somado não muda', E.round2(Object.keys(E.derive(w).stock).filter(id => /arroz/i.test(E.byId(w.products, id).name)).reduce((a, id) => a + E.derive(w).stock[id], 0)), tot0);
+  eq('observação do cliente traz a marca da última compra', [w.customers[0].note, w.customers[1].note, w.customers[2].note], ['Entrega à tarde | Prefere: Arroz parboilizado (PB)', 'Prefere: Arroz branco', '']);
+  eq('vendas passam a apontar o produto único', w.sales.every(s => Object.keys(s.items).every(id => !!E.byId(w.products, id))), true);
+  eq('segunda aplicação não muda nada', [E.recomposePlan(E.migrate(JSON.parse(JSON.stringify(w)))).sets.length, E.setPrefNote(w.customers[0].note, ['Arroz branco'])], [0, 'Entrega à tarde | Prefere: Arroz branco']);
 }
 console.log(fails ? '\n' + fails + ' FALHA(S)' : '\nTODOS OS TESTES PASSARAM');
 process.exit(fails ? 1 : 0);

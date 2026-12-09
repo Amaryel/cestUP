@@ -280,13 +280,13 @@
 
   /* ---------- feira padrão (o que vai em cada cesta) ---------- */
   var STANDARD = [
-    { group: 'arroz', qty: 12, label: 'Arroz (branco ou parboilizado)' },
-    { re: /^\s*a[cç][uú]car/i, qty: 3, label: 'Açúcar' }, { re: /floc[aã]o/i, qty: 3, label: 'Flocão de milho' },
+    { group: 'arroz', qty: 12, label: 'Arroz (branco ou parboilizado)', name: 'Arroz' },
+    { re: /^\s*a[cç][uú]car/i, qty: 3, label: 'Açúcar' }, { re: /floc[aã]o|massa\s+de\s+milho|novomilho/i, qty: 3, label: 'Massa de milho (Novomilho)', name: 'Massa de milho' },
     { group: 'macarrao', qty: 2, label: 'Macarrão' }, { group: 'cafe', qty: 2, label: 'Café' }, { group: 'leite', qty: 2, label: 'Leite em pó' },
     { re: /[oó]leo/i, qty: 2, label: 'Óleo de soja' }, { re: /feij[aã]o/i, qty: 1, label: 'Feijão' }, { re: /tapioca/i, qty: 1, label: 'Tapioca' },
     { re: /cream\s*cracker/i, qty: 1, label: 'Biscoito cream cracker' }, { re: /biscoito\s+maria/i, qty: 1, label: 'Biscoito Maria' }, { re: /goiaba/i, qty: 1, label: 'Doce de goiaba' },
     { re: /colorau|corante/i, qty: 1, label: 'Condimento colorau' }, { re: /pimenta/i, qty: 1, label: 'Condimento pimenta' }, { re: /^\s*sal(\s|$)/i, qty: 1, label: 'Sal' },
-    { re: /manteiga|margarina/i, qty: 1, label: 'Manteiga' },
+    { re: /manteiga|margarina/i, qty: 0, label: 'Manteiga (vai em sacola separada)', name: 'Manteiga' },
     { re: /papel\s+higi/i, qty: 1, label: 'Papel higiênico', clean: true }, { re: /[aá]gua\s+sanit/i, qty: 1, label: 'Água sanitária', clean: true },
     { group: 'sabao', qty: 1, label: 'Sabão em barra', clean: true }, { re: /detergente/i, qty: 1, label: 'Detergente', clean: true },
     { re: /pasta\s+de\s+dente|colgate/i, qty: 1, label: 'Pasta de dente', clean: true }, { re: /sab[aã]o\s+em\s+p[oó]/i, qty: 1, label: 'Sabão em pó', clean: true },
@@ -297,12 +297,12 @@
     var rows = [], used = {};
     STANDARD.forEach(function (it) {
       var r = { label: it.label, qty: it.qty, clean: !!it.clean, group: it.group || '', status: 'ok', from: null, pids: [] };
-      if (it.group) {
+      if (it.group && groupMembers(state, it.group).length > 1) {
         var mem = groupMembers(state, it.group); r.pids = mem.map(function (p) { return p.id; }); mem.forEach(function (p) { used[p.id] = 1; });
         if (!mem.length) r.status = 'missing'; else { r.from = groupTotal(state, it.group); if (Math.abs(r.from - it.qty) > 1e-9) r.status = 'change'; }
       } else {
-        var m = (state.products || []).filter(function (p) { return !p.group && it.re.test(p.name) && !used[p.id]; })[0];
-        if (!m) r.status = 'missing'; else { used[m.id] = 1; r.pids = [m.id]; r.from = num(m.perBasket); r.unit = m.unit; if (Math.abs(r.from - it.qty) > 1e-9) r.status = 'change'; }
+        var m = (state.products || []).filter(function (p) { return !used[p.id] && (it.group ? p.group === it.group && !p.inactive : (!p.group && it.re.test(p.name))); })[0];
+        if (!m) r.status = it.qty > 0 ? 'missing' : 'ok'; else { used[m.id] = 1; r.pids = [m.id]; r.from = num(m.perBasket); r.unit = m.unit; if (Math.abs(r.from - it.qty) > 1e-9) r.status = 'change'; }
       }
       rows.push(r);
     });
@@ -314,15 +314,96 @@
     plan.rows.forEach(function (r, i) {
       if (r.status !== 'change') return;
       var it = STANDARD[i];
-      if (it.group === 'arroz') state.settings.riceKg = it.qty;
-      else if (it.group) {
+      if (it.group && groupMembers(state, it.group).length > 1) { if (it.group === 'arroz') state.settings.riceKg = it.qty; else {
         state.settings.groupQty = Object.assign({}, state.settings.groupQty); state.settings.groupQty[it.group] = it.qty;
         var mem = groupMembers(state, it.group), top = mem.slice().sort(function (a, b) { return num(b.perBasket) - num(a.perBasket); })[0];
-        if (top && !(num(top.perBasket) > 0)) top.perBasket = it.qty;
-      } else { var p = byId(state.products, r.pids[0]); if (p) p.perBasket = it.qty; }
+        if (top && !(num(top.perBasket) > 0)) top.perBasket = it.qty; } }
+      else { var p = byId(state.products, r.pids[0]); if (p) p.perBasket = it.qty; }
       n++;
     });
     return n;
+  }
+
+  /* ---------- unificar marcas: um produto por item; a marca preferida vai na observação do cliente ---------- */
+  /* itens da feira padrão que hoje existem em mais de um produto (marcas): arroz PB/branco, café, bucha... */
+  function variantSets(state) {
+    var used = {}, sets = [];
+    STANDARD.forEach(function (it, i) {
+      var list = (state.products || []).filter(function (p) {
+        if (used[p.id]) return false;
+        return it.group ? p.group === it.group : (!p.group && it.re.test(p.name));
+      });
+      list.forEach(function (p) { used[p.id] = 1; });
+      if (list.length > 1) sets.push({ idx: i, label: it.label, name: it.name || (it.group ? GROUPS[it.group] : it.label), qty: it.qty, group: it.group || '', pids: list.map(function (p) { return p.id; }) });
+    });
+    return sets;
+  }
+  function pidUse(state, pid) {
+    var n = 0;
+    (state.purchases || []).forEach(function (pu) { (pu.items || []).forEach(function (it) { if (it.pid === pid) n++; }); });
+    (state.sales || []).forEach(function (s) { if (s.items && num(s.items[pid]) > 0) n++; });
+    return n;
+  }
+  function recomposePlan(state) {
+    var sets = variantSets(state).map(function (s) {
+      var prods = s.pids.map(function (id) { var p = byId(state.products, id); return { id: id, name: p.name, uses: pidUse(state, id) }; });
+      return { idx: s.idx, name: s.name, qty: s.qty, group: s.group, pids: s.pids, products: prods };
+    });
+    var custs = 0;
+    (state.customers || []).forEach(function (c) { if (prefsFor(state, c.id, sets).length) custs++; });
+    return { sets: sets, customers: custs };
+  }
+  /* última compra do cliente que levou algum produto do conjunto -> nomes das marcas que ele levou */
+  function lastSaleWith(state, cid, pids) {
+    var best = null;
+    (state.sales || []).forEach(function (s) {
+      if (s.customerId !== cid || !s.items) return;
+      if (!pids.some(function (id) { return num(s.items[id]) > 0; })) return;
+      if (!best || s.date >= best.date) best = s;
+    });
+    return best;
+  }
+  function prefsFor(state, cid, sets) {
+    var out = [];
+    sets.forEach(function (st) {
+      var ls = lastSaleWith(state, cid, st.pids); if (!ls) return;
+      var names = st.pids.filter(function (id) { return num(ls.items[id]) > 0; }).map(function (id) { return byId(state.products, id).name; });
+      if (names.length) out.push(names.join(' + '));
+    });
+    return out;
+  }
+  function setPrefNote(note, prefs) {
+    var base = String(note || '').replace(/(^|\s*\|\s*)Prefere:.*$/, '').trim();
+    return prefs.length ? (base ? base + ' | ' : '') + 'Prefere: ' + prefs.join(' · ') : base;
+  }
+  /* aplica: anota as marcas nos clientes, soma estoque e histórico num produto só e ajusta a cesta à feira padrão */
+  function applyRecompose(state) {
+    var sets = recomposePlan(state).sets, res = { merged: 0, customers: 0, removed: 0 };
+    if (!sets.length) return res;
+    (state.customers || []).forEach(function (c) {
+      var pr = prefsFor(state, c.id, sets); if (!pr.length) return;
+      c.note = setPrefNote(c.note, pr); res.customers++;
+    });
+    sets.forEach(function (st) {
+      var tgt = st.products.slice().sort(function (a, b) { return b.uses - a.uses; })[0].id, others = st.pids.filter(function (id) { return id !== tgt; });
+      var map = {}; others.forEach(function (id) { map[id] = 1; });
+      function fold(obj) { // { pid: qty } -> soma das marcas no produto único
+        if (!obj) return; others.forEach(function (id) { if (obj[id] != null) { obj[tgt] = round2((num(obj[tgt]) || 0) + num(obj[id])); delete obj[id]; } });
+      }
+      (state.purchases || []).forEach(function (pu) { (pu.items || []).forEach(function (it) { if (map[it.pid]) it.pid = tgt; }); });
+      (state.sales || []).forEach(function (s) { fold(s.items); });
+      (state.customers || []).forEach(function (c) { fold(c.mods); });
+      (state.adjustments || []).forEach(function (a) { if (map[a.pid]) a.pid = tgt; });
+      (state.quotes || []).forEach(function (q) { if (map[q.pid]) q.pid = tgt; });
+      (state.lists || []).forEach(function (l) { (l.items || []).forEach(function (it) { if (map[it.pid]) it.pid = tgt; }); });
+      (state.counts || []).forEach(function (c) { fold(c.qty); });
+      var p = byId(state.products, tgt); p.name = st.name; p.optional = false; p.inactive = false; p.deleted = false; p.perBasket = st.qty; delete p.group;
+      state.products = state.products.filter(function (q) { return !map[q.id]; });
+      if (st.group && state.settings.groupQty) delete state.settings.groupQty[st.group];
+      res.merged++; res.removed += others.length;
+    });
+    applyStandard(state, planStandard(state));
+    return res;
   }
 
   /* última contagem de cada produto: { pid: { qty, at, c } } */
@@ -826,7 +907,7 @@
     var grps = groupKeys(state).map(function (key) {
       var tot = groupTotal(state, key), unit = groupUnit(state, key);
       var sum = groupMembers(state, key).reduce(function (a, p) { return a + num(items[p.id]); }, 0);
-      var ok = !(tot > 0) || Math.abs(sum - tot) < 1e-6;
+      var ok = !(tot > 0) || groupMembers(state, key).length < 2 || Math.abs(sum - tot) < 1e-6; // com uma marca só, a quantidade é livre
       if (!ok) errors.push('O ' + GROUPS[key].toLowerCase() + ' da cesta deve somar ' + fnum(tot) + ' ' + unit + ' (hoje soma ' + fnum(sum) + ' ' + unit + ').');
       return { key: key, name: GROUPS[key], sum: sum, total: tot, unit: unit, ok: ok };
     });
@@ -1689,7 +1770,7 @@
     receiveParcel: receiveParcel, billPaid: billPaid, billOpen: billOpen, billIsOpen: billIsOpen, payBill: payBill, payBillSplit: payBillSplit, undoBill: undoBill, billStatus: billStatus, payablesSummary: payablesSummary, cashflow: cashflow, cashLedger: cashLedger, cashByMethod: cashByMethod, setMethod: setMethod, ownerCapital: ownerCapital, expensesSummary: expensesSummary, EXPENSE_CATS: EXPENSE_CATS, purchaseTotal: purchaseTotal, shoppingPlan: shoppingPlan, paysOf: paysOf, splitPay: splitPay, methodName: methodName, METHODS: METHODS, undoParcel: undoParcel, parcelStatus: parcelStatus, buildParcels: buildParcels,
     isRice: isRice, GROUPS: GROUPS, groupMembers: groupMembers, groupReq: groupReq, groupKeys: groupKeys, groupTotal: groupTotal, groupUnit: groupUnit, detectGroup: detectGroup, setGroupMode: setGroupMode, buildSaleItems: buildSaleItems, diffMods: diffMods, checkSale: checkSale, makeSale: makeSale,
     saleTotal: saleTotal, saleProfit: saleProfit, cash: cash, monthlyFlow: monthlyFlow, nextParcels: nextParcels,
-    receiptPdf: receiptPdf, listPdf: listPdf, receiptTitle: receiptTitle, receiptLabel: receiptLabel, receiptRows: receiptRows, parseDoc: parseDoc, editSale: editSale, changeSaleItems: changeSaleItems, investmentReturn: investmentReturn, dueSoon: dueSoon, chargeAllText: chargeAllText, chargeText: chargeText, DEFAULT_CHARGE_MSG: DEFAULT_CHARGE_MSG, saveCount: saveCount, saleCounted: saleCounted, baselines: baselines, STANDARD: STANDARD, planStandard: planStandard, applyStandard: applyStandard, replanOpen: replanOpen, saleReceipt: saleReceipt, baixaReceipt: baixaReceipt, receiptText: receiptText, parcelLabels: parcelLabels,
+    receiptPdf: receiptPdf, listPdf: listPdf, receiptTitle: receiptTitle, receiptLabel: receiptLabel, receiptRows: receiptRows, parseDoc: parseDoc, editSale: editSale, changeSaleItems: changeSaleItems, investmentReturn: investmentReturn, dueSoon: dueSoon, chargeAllText: chargeAllText, chargeText: chargeText, DEFAULT_CHARGE_MSG: DEFAULT_CHARGE_MSG, saveCount: saveCount, saleCounted: saleCounted, baselines: baselines, STANDARD: STANDARD, planStandard: planStandard, variantSets: variantSets, recomposePlan: recomposePlan, applyRecompose: applyRecompose, setPrefNote: setPrefNote, applyStandard: applyStandard, replanOpen: replanOpen, saleReceipt: saleReceipt, baixaReceipt: baixaReceipt, receiptText: receiptText, parcelLabels: parcelLabels,
     alerts: alerts, canDeleteCustomer: canDeleteCustomer, productUsed: productUsed, supplierUsed: supplierUsed
   };
 

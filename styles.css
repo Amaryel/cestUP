@@ -1100,3 +1100,10 @@ button.zr.link:hover, button.cf-row.link:hover { background: var(--surface2); }
   .pdv .stickybar { display: none; }
 }
 @media (min-width: 900px) { .pdv-lines { max-height: 46vh; overflow-y: auto; padding-right: 2px; } }
+.pdv-note { display: grid; gap: 2px; padding: 10px 14px; background: var(--brand-soft); border-left: 3px solid var(--brand); border-radius: 8px; }
+.pdv-note small { color: var(--muted); } .pdv-note b { font-weight: 650; }
+.pdv-note.last { background: var(--surface2); border-left-color: var(--line-strong); }
+#pdvCust { display: grid; gap: 8px; } #pdvCust:empty { display: none; }
+.pdv-line.chg { background: color-mix(in srgb, var(--corn) 14%, transparent); }
+.pdv-line small.was { display: block; color: var(--muted); font-size: .78rem; }
+.pdv-gone { display: flex; flex-wrap: wrap; gap: 6px 10px; padding: 8px 4px; font-size: .88rem; } .pdv-gone small { flex: 0 0 100%; color: var(--muted); } .pdv-gone span { background: var(--surface2); padding: 2px 8px; border-radius: 999px; }
