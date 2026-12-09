@@ -238,6 +238,29 @@
     if (sub) { if (tab === 'vendas') ui.vview = sub; else if (tab === 'compras') ui.pk = sub; else if (tab === 'contas') ui.cview = sub; else if (tab === 'estoque') ui.ev = sub; else if (tab === 'reposicao') ui.rv = sub; else if (tab === 'resultado') ui.rsv = sub; else if (tab === 'cadastros') ui.cadv = sub; else if (tab === 'config') ui.cfgv = sub; }
     ui.tab = tab; closeMenu(); render(); window.scrollTo(0, 0);
   }
+  /* menu lateral em árvore: cada módulo abre as suas telas */
+  var MENU = [
+    { k: 'painel', l: 'Painel', ic: 'painel', go: ['painel'] },
+    { k: 'm-vendas', l: 'Vendas', ic: 'vendas', items: [['Nova venda', 'vendas', 'nova'], ['Vendas feitas', 'vendas', 'feitas'], ['Cestas vendidas', 'vendas', 'cestas'], ['Fichas e débitos dos clientes', 'clientes', '']] },
+    { k: 'm-compras', l: 'Compras', ic: 'compras', items: [['Compra de mercadoria', 'compras', 'merc'], ['O que repor', 'reposicao', 'repor'], ['Cotação de preços', 'reposicao', 'cot'], ['Listas salvas', 'reposicao', 'listas']] },
+    { k: 'm-estoque', l: 'Estoque', ic: 'estoque', items: [['Posição', 'estoque', 'pos'], ['Conferência', 'estoque', 'conf'], ['Ajustes', 'estoque', 'ajuste']] },
+    { k: 'm-fin', l: 'Financeiro', ic: 'contas', items: [['Caixa', 'contas', 'caixa'], ['A receber', 'contas', 'receber'], ['A pagar', 'contas', 'pagar'], ['Despesas', 'contas', 'desp'], ['Lucro e investimento', 'resultado', 'lucro'], ['Projeção', 'resultado', 'plano']] },
+    { k: 'm-cad', l: 'Cadastros', ic: 'cadastros', items: [['Clientes', 'cadastros', 'cli'], ['Produtos', 'cadastros', 'prod'], ['Fornecedores', 'cadastros', 'forn']] },
+    { k: 'm-cfg', l: 'Configurações', ic: 'config', items: NAV_SUBS.config.map(function (x) { return [x[1], 'config', x[0]]; }) }
+  ];
+  function treeOn(it) { return ui.tab === it[1] && (!it[2] || subCurrent(it[1]) === it[2]); }
+  function treeHTML() {
+    var a = E.alerts(S, E.derive(S)), ps = E.payablesSummary(S, E.today()), byKey = {}; TABS.forEach(function (t) { byKey[t[0]] = t; });
+    var badge = { 'm-vendas': a.late ? a.late.count : 0, 'm-compras': a.urgent ? '!' : 0, 'm-estoque': a.urgent ? '!' : 0, 'm-fin': ps.lateCount };
+    ui.treeOpen = ui.treeOpen || {};
+    return '<div class="tree">' + MENU.map(function (m) {
+      var icon = '<svg viewBox="0 0 24 24" aria-hidden="true">' + byKey[m.ic][2] + '</svg>', b = badge[m.k] ? '<i class="nb">' + badge[m.k] + '</i>' : '';
+      if (m.go) return '<button type="button" class="tm" data-sub="" data-act="go" data-tab="' + m.go[0] + '"' + (ui.tab === m.go[0] ? ' aria-current="page"' : '') + '>' + icon + '<span>' + m.l + '</span></button>';
+      var has = m.items.some(treeOn), open = ui.treeOpen[m.k] != null ? ui.treeOpen[m.k] : has;
+      return '<div class="tg' + (has ? ' has' : '') + '"><button type="button" class="tm" data-sub="" data-act="tree-toggle" data-k="' + m.k + '" aria-expanded="' + open + '">' + icon + '<span>' + m.l + '</span>' + b + '<em aria-hidden="true">' + (open ? '▾' : '▸') + '</em></button>' +
+        (open ? '<div class="ti">' + m.items.map(function (it) { return '<button type="button" data-act="go" data-tab="' + it[1] + '" data-sub="' + it[2] + '"' + (treeOn(it) ? ' aria-current="true"' : '') + '>' + it[0] + '</button>'; }).join('') + '</div>' : '') + '</div>';
+    }).join('') + '</div>';
+  }
   function navHTML() {
     var a = E.alerts(S, E.derive(S)), ps = E.payablesSummary(S, E.today());
     var badge = { clientes: a.late ? a.late.count : 0, contas: ps.lateCount, reposicao: a.urgent ? '!' : 0, estoque: a.urgent ? '!' : 0 };
@@ -250,6 +273,7 @@
         h += '<button type="button" class="so" style="--bo:' + (BOTTOM_ORDER.indexOf(k) < 0 ? 9 : BOTTOM_ORDER.indexOf(k)) + '" data-act="go" data-tab="' + k + '"' + (on ? ' aria-current="page"' : '') + '><span class="ic"><svg viewBox="0 0 24 24" aria-hidden="true">' + t[2] + '</svg>' + (b ? '<i class="nb">' + b + '</i>' : '') + '</span><span class="lb">' + t[1] + '</span></button>';
       });
     });
+    h += treeHTML();
     var mt = byKey.mais;
     h += '<button type="button" class="bo" style="--bo:7" data-act="go" data-tab="mais"' + (moreOn ? ' aria-current="page"' : '') + '><span class="ic"><svg viewBox="0 0 24 24" aria-hidden="true">' + mt[2] + '</svg></span><span class="lb">' + mt[1] + '</span></button>';
     return h;
@@ -2892,6 +2916,7 @@
     if (act === 'conf-clear') { var cc = confState(); cc.counts = {}; cc.skip = {}; confSave(); return render(); }
     if (act === 'conf-new') { ui.conf = null; confState(); return render(); }
     if (act === 'est-view') { ui.ev = b.dataset.v; return render(); }
+    if (act === 'tree-toggle') { ui.treeOpen = ui.treeOpen || {}; var tk = b.dataset.k, cur = ui.treeOpen[tk]; if (cur == null) { var mm = MENU.filter(function (x) { return x.k === tk; })[0]; cur = !!(mm && mm.items.some(treeOn)); } ui.treeOpen[tk] = !cur; return render(); }
     if (act === 'rep-view') { ui.rv = b.dataset.v; return render(); }
     if (act === 'save-repl') return saveRepl(b.dataset.kind);
     if (act === 'list-copy') { var l1 = E.byId(S.lists, b.dataset.id); return l1 && copyText(replText(listAsRp(l1), l1.title, true)); }
