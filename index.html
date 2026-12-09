@@ -919,7 +919,7 @@ input, select, textarea { border-width: 1px; border-color: var(--line-strong); }
 
 /* ---------- tipografia executiva: títulos em serifa clássica, texto em sans-serif ---------- */
 :root { --serif: "Times New Roman", Times, "Liberation Serif", Georgia, serif; }
-h1, .phead h1, .card > h2, .card h2, .side-brand b, .crumb b { font-family: var(--serif); letter-spacing: 0; }
+h1, .phead h1, .card > h2, .card h2, .crumb b { font-family: var(--serif); letter-spacing: 0; }
 .phead h1 { font-size: 1.6rem; font-weight: 700; }
 .card > h2, .card h2 { font-size: 1.12rem; font-weight: 700; }
 .kpi b, .dt b, .big { font-variant-numeric: tabular-nums; }
@@ -928,7 +928,7 @@ h1, .phead h1, .card > h2, .card h2, .side-brand b, .crumb b { font-family: var(
 @media (min-width: 900px) {
   .side-brand small { display: none; }
   .side-brand svg, .side-brand img { width: 32px; height: 32px; border-radius: 6px; }
-  .side-brand b { font-size: 1.25rem; font-weight: 700; }
+  .side-brand b { font-family: inherit; font-size: 1.1rem; font-weight: 700; letter-spacing: 0; }
   nav.tabs { gap: 1px; }
   nav.tabs button.so { min-height: 36px; padding: 6px 12px; gap: 10px; border-radius: 4px; font-size: .92rem; font-weight: 500; }
   nav.tabs button.so svg { width: 18px; height: 18px; }
@@ -1017,7 +1017,7 @@ body[data-tab=clientes] .grid.two .big { font-size: 1.5rem; }
   :root { --side-w: 208px; }
   .side { background: #2b3947 !important; padding: 12px 0 !important; }
   .side-brand { justify-content: flex-start; padding: 4px 16px 14px; }
-  .side-brand div { display: block; } .side-brand small { display: none; } .side-brand b { color: #fff; font-size: 1.15rem; }
+  .side-brand div { display: block; } .side-brand small { display: none; } .side-brand b { color: #fff; font-size: 1.1rem; font-family: inherit; }
   .side-brand svg, .side-brand img { width: 30px; height: 30px; }
   .tree .tm { flex-direction: row; justify-content: flex-start; gap: 12px; min-height: 38px; padding: 8px 18px; border-radius: 0; font-size: .86rem; text-align: left; color: #cfd8e1; }
   .tree .tm span { flex: 1; }
@@ -1032,6 +1032,7 @@ body[data-tab=clientes] .grid.two .big { font-size: 1.5rem; }
   .tree .tm[aria-current=page] svg, .tree .tg.has > .tm svg { color: #4fa8e8; }
   .tree .tm .nb { position: static; }
 }
+.brand h1 { font-family: inherit; }
 
 </style>
 </head>
