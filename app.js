@@ -248,11 +248,6 @@
       g[1].forEach(function (k) {
         var t = byKey[k], on = ui.tab === k, b = badge[k];
         h += '<button type="button" class="so" style="--bo:' + (BOTTOM_ORDER.indexOf(k) < 0 ? 9 : BOTTOM_ORDER.indexOf(k)) + '" data-act="go" data-tab="' + k + '"' + (on ? ' aria-current="page"' : '') + '><span class="ic"><svg viewBox="0 0 24 24" aria-hidden="true">' + t[2] + '</svg>' + (b ? '<i class="nb">' + b + '</i>' : '') + '</span><span class="lb">' + t[1] + '</span></button>';
-        if (on && NAV_SUBS[k]) {
-          h += '<div class="subnav">' + NAV_SUBS[k].map(function (x) {
-            return '<button type="button" data-act="go" data-tab="' + k + '" data-sub="' + x[0] + '"' + (subCurrent(k) === x[0] ? ' aria-current="true"' : '') + '>' + x[1] + '</button>';
-          }).join('') + '</div>';
-        }
       });
     });
     var mt = byKey.mais;
@@ -288,6 +283,35 @@
   }
 
   /* ---------- alertas ---------- */
+  /* fora do Painel os avisos ficam numa linha só; toque para abrir */
+  function alertsCompactHTML(d) {
+    var full = alertsHTML(d), n = (full.match(/class="banner /g) || []).length;
+    if (!n) return '';
+    var a = E.alerts(S, d), ps = E.payablesSummary(S, E.today()), parts = [];
+    if (a.urgent) parts.push('reposição urgente'); else if (a.near) parts.push('estoque perto do mínimo');
+    if (ps.lateCount) parts.push(ps.lateCount + ' ' + plural(ps.lateCount, 'conta vencida', 'contas vencidas'));
+    if (a.soon) parts.push(a.soon.count + ' ' + plural(a.soon.count, 'parcela a vencer', 'parcelas a vencer'));
+    if (a.late) parts.push(a.late.count + ' ' + plural(a.late.count, 'parcela atrasada', 'parcelas atrasadas'));
+    return '<details class="alert-fold"><summary><b>' + n + ' ' + plural(n, 'aviso', 'avisos') + '</b><span>' + esc(parts.join(' · ')) + '</span></summary>' + full + '</details>';
+  }
+  var PAGE_DESC = {
+    'vendas:nova': 'Registre a venda e as parcelas do cliente.', 'vendas:feitas': 'Vendas já registradas, para consultar ou corrigir.', 'vendas:cestas': 'Quantas cestas saíram e com quais produtos.',
+    'clientes': 'Quem deve, quanto e até quando.',
+    'compras:merc': 'Compras de mercadoria entram no estoque e no caixa.', 'compras:desp': 'Gastos que não são mercadoria: combustível, frete, extras.',
+    'reposicao:repor': 'O que comprar para montar mais cestas.', 'reposicao:cot': 'Compare os preços entre os comércios.', 'reposicao:listas': 'Listas salvas, para marcar o que já comprou.',
+    'estoque:pos': 'Quanto você tem de cada item.', 'estoque:conf': 'Conte o estoque físico e acerte as diferenças.', 'estoque:ajuste': 'Corrija o estoque manualmente.',
+    'contas:caixa': 'Saldo do caixa, entradas e saídas.', 'contas:receber': 'Parcelas dos clientes, por vencimento.', 'contas:pagar': 'Contas e boletos a pagar.', 'contas:desp': 'Despesas registradas.',
+    'resultado:lucro': 'Lucro, suprimentos e retiradas.', 'resultado:plano': 'Quanto investir e quando o lucro aparece.',
+    'cadastros:cli': 'Dados dos seus clientes.', 'cadastros:prod': 'Produtos da cesta e quantidade por cesta.', 'cadastros:forn': 'Fornecedores e contatos.'
+  };
+  function pageHeadHTML() {
+    var t = ui.tab; if (t === 'painel' || t === 'mais') return '';
+    var label = {}; TABS.forEach(function (x) { label[x[0]] = x[1]; });
+    var sc = NAV_SUBS[t] ? subCurrent(t) : '', title = label[t];
+    if (NAV_SUBS[t]) NAV_SUBS[t].forEach(function (x) { if (x[0] === sc) title = x[1]; });
+    var desc = PAGE_DESC[t + ':' + sc] || PAGE_DESC[t] || '';
+    return '<header class="phead"><h1>' + esc(title) + '</h1>' + (desc ? '<p>' + esc(desc) + '</p>' : '') + '</header>';
+  }
   function alertsHTML(d) {
     var a = E.alerts(S, d), h = '';
     function ban(cls, html, label, tab, sub) {
@@ -1736,7 +1760,7 @@
     if (!ui.purch) ui.purch = newPurchDraft();
     var d = ui.purch;
     var pk = ui.pk || 'merc';
-    var h = '<div class="seg" role="tablist" aria-label="Tipo de lançamento" style="margin:0 0 12px">' + [['merc', 'Mercadoria (estoque)'], ['desp', 'Despesa (gasto)']].map(function (x) {
+    var h = '<div class="seg" role="tablist" aria-label="Tipo de lançamento" style="margin:0 0 12px">' + NAV_SUBS.compras.map(function (x) {
       return '<button type="button" role="tab" aria-selected="' + (pk === x[0]) + '" data-act="purch-kind" data-k="' + x[0] + '">' + x[1] + '</button>';
     }).join('') + '</div>';
     if (pk === 'desp') return h + expensesHTML();
@@ -2767,7 +2791,7 @@
     var d = E.derive(S), h;
     document.body.dataset.tab = ui.tab;
     $('#crumb').innerHTML = crumbHTML();
-    $('#alerts').innerHTML = alertsHTML(d);
+    $('#alerts').innerHTML = ui.tab === 'painel' ? alertsHTML(d) : alertsCompactHTML(d);
     if (ui.tab === 'painel') h = viewPainel(d);
     else if (ui.tab === 'vendas') h = viewVendas();
     else if (ui.tab === 'clientes') h = viewClientes();
@@ -2778,7 +2802,7 @@
     else if (ui.tab === 'config') h = configHTML();
     else if (ui.tab === 'mais') h = maisHTML();
     else h = viewCadastros();
-    $('#view').innerHTML = h;
+    $('#view').innerHTML = pageHeadHTML() + h;
     $('#tabs').innerHTML = navHTML();
     document.title = 'FeiraUP';
     refreshSyncUI();

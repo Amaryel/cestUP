@@ -844,3 +844,38 @@ body[data-tab=painel] .wrap { max-width: 1360px; }
 .erp-split .sp { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
 .erp-split .sp input { width: 72px; text-align: center; }
 .ok-t { color: var(--ok); } 
+
+/* ---------- padrão das telas: aviso compacto + cabeçalho de página ---------- */
+.alert-fold { margin: 0 0 12px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface); }
+.alert-fold > summary { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: center; padding: 10px 14px; cursor: pointer; list-style: none; min-height: 44px; font-size: .92rem; }
+.alert-fold > summary::-webkit-details-marker { display: none; }
+.alert-fold > summary b { color: var(--bad); }
+.alert-fold > summary span { color: var(--muted); }
+.alert-fold > summary::after { content: '▾'; margin-left: auto; color: var(--muted); }
+.alert-fold[open] > summary::after { content: '▴'; }
+.alert-fold > .banner { margin: 0 10px 10px; }
+.phead { margin: 0 0 14px; }
+.phead h1 { margin: 0; font-size: 1.4rem; line-height: 1.25; letter-spacing: -.01em; }
+.phead p { margin: 2px 0 0; color: var(--muted); font-size: .94rem; }
+
+/* ---------- estilo de sistema de gestão: plano, denso e sem ruído ---------- */
+:root { --radius: 8px; --radius-sm: 6px; --shadow: none; }
+.card { padding: 16px; margin-bottom: 12px; box-shadow: none; }
+.card > h2, .card h2 { font-size: .98rem; font-weight: 650; }
+.card > h2 { margin-bottom: 10px; padding-bottom: 8px; border-bottom: 1px solid var(--line); }
+.kpi { background: transparent; padding: 10px 12px; }
+.kpi b { font-size: 1.05rem; }
+.item { padding: 10px 12px; }
+.banner { padding: 9px 12px; margin-bottom: 8px; }
+.btn, button.btn, a.btn { min-height: 40px; }
+input, select, textarea { min-height: 42px; }
+/* abas de módulo: sublinhado, sem caixa */
+.seg[role=tablist] { background: transparent; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; padding: 0; gap: 2px; margin: 0 0 14px; }
+.seg[role=tablist] button { min-height: 40px; border-radius: 0; border-bottom: 2px solid transparent; font-weight: 600; font-size: .94rem; padding: 0 14px; margin-bottom: -1px; }
+.seg[role=tablist] button[aria-selected=true] { background: transparent; box-shadow: none; color: var(--brand); border-bottom-color: var(--brand); }
+.seg.scroll[role=tablist] button { flex: 0 0 auto; }
+.phead { margin-bottom: 12px; }
+.phead h1 { font-size: 1.25rem; }
+.phead p { font-size: .9rem; }
+.crumb { font-size: .8rem; margin-bottom: 6px; }
+@media (min-width: 900px) { .crumb { display: none; } }

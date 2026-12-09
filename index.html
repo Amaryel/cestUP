@@ -865,6 +865,41 @@ body[data-tab=painel] .wrap { max-width: 1360px; }
 .erp-split .sp input { width: 72px; text-align: center; }
 .ok-t { color: var(--ok); } 
 
+/* ---------- padrão das telas: aviso compacto + cabeçalho de página ---------- */
+.alert-fold { margin: 0 0 12px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface); }
+.alert-fold > summary { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: center; padding: 10px 14px; cursor: pointer; list-style: none; min-height: 44px; font-size: .92rem; }
+.alert-fold > summary::-webkit-details-marker { display: none; }
+.alert-fold > summary b { color: var(--bad); }
+.alert-fold > summary span { color: var(--muted); }
+.alert-fold > summary::after { content: '▾'; margin-left: auto; color: var(--muted); }
+.alert-fold[open] > summary::after { content: '▴'; }
+.alert-fold > .banner { margin: 0 10px 10px; }
+.phead { margin: 0 0 14px; }
+.phead h1 { margin: 0; font-size: 1.4rem; line-height: 1.25; letter-spacing: -.01em; }
+.phead p { margin: 2px 0 0; color: var(--muted); font-size: .94rem; }
+
+/* ---------- estilo de sistema de gestão: plano, denso e sem ruído ---------- */
+:root { --radius: 8px; --radius-sm: 6px; --shadow: none; }
+.card { padding: 16px; margin-bottom: 12px; box-shadow: none; }
+.card > h2, .card h2 { font-size: .98rem; font-weight: 650; }
+.card > h2 { margin-bottom: 10px; padding-bottom: 8px; border-bottom: 1px solid var(--line); }
+.kpi { background: transparent; padding: 10px 12px; }
+.kpi b { font-size: 1.05rem; }
+.item { padding: 10px 12px; }
+.banner { padding: 9px 12px; margin-bottom: 8px; }
+.btn, button.btn, a.btn { min-height: 40px; }
+input, select, textarea { min-height: 42px; }
+/* abas de módulo: sublinhado, sem caixa */
+.seg[role=tablist] { background: transparent; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; padding: 0; gap: 2px; margin: 0 0 14px; }
+.seg[role=tablist] button { min-height: 40px; border-radius: 0; border-bottom: 2px solid transparent; font-weight: 600; font-size: .94rem; padding: 0 14px; margin-bottom: -1px; }
+.seg[role=tablist] button[aria-selected=true] { background: transparent; box-shadow: none; color: var(--brand); border-bottom-color: var(--brand); }
+.seg.scroll[role=tablist] button { flex: 0 0 auto; }
+.phead { margin-bottom: 12px; }
+.phead h1 { font-size: 1.25rem; }
+.phead p { font-size: .9rem; }
+.crumb { font-size: .8rem; margin-bottom: 6px; }
+@media (min-width: 900px) { .crumb { display: none; } }
+
 </style>
 </head>
 <body>
@@ -3100,11 +3135,6 @@ body[data-tab=painel] .wrap { max-width: 1360px; }
       g[1].forEach(function (k) {
         var t = byKey[k], on = ui.tab === k, b = badge[k];
         h += '<button type="button" class="so" style="--bo:' + (BOTTOM_ORDER.indexOf(k) < 0 ? 9 : BOTTOM_ORDER.indexOf(k)) + '" data-act="go" data-tab="' + k + '"' + (on ? ' aria-current="page"' : '') + '><span class="ic"><svg viewBox="0 0 24 24" aria-hidden="true">' + t[2] + '</svg>' + (b ? '<i class="nb">' + b + '</i>' : '') + '</span><span class="lb">' + t[1] + '</span></button>';
-        if (on && NAV_SUBS[k]) {
-          h += '<div class="subnav">' + NAV_SUBS[k].map(function (x) {
-            return '<button type="button" data-act="go" data-tab="' + k + '" data-sub="' + x[0] + '"' + (subCurrent(k) === x[0] ? ' aria-current="true"' : '') + '>' + x[1] + '</button>';
-          }).join('') + '</div>';
-        }
       });
     });
     var mt = byKey.mais;
@@ -3140,6 +3170,35 @@ body[data-tab=painel] .wrap { max-width: 1360px; }
   }
 
   /* ---------- alertas ---------- */
+  /* fora do Painel os avisos ficam numa linha só; toque para abrir */
+  function alertsCompactHTML(d) {
+    var full = alertsHTML(d), n = (full.match(/class="banner /g) || []).length;
+    if (!n) return '';
+    var a = E.alerts(S, d), ps = E.payablesSummary(S, E.today()), parts = [];
+    if (a.urgent) parts.push('reposição urgente'); else if (a.near) parts.push('estoque perto do mínimo');
+    if (ps.lateCount) parts.push(ps.lateCount + ' ' + plural(ps.lateCount, 'conta vencida', 'contas vencidas'));
+    if (a.soon) parts.push(a.soon.count + ' ' + plural(a.soon.count, 'parcela a vencer', 'parcelas a vencer'));
+    if (a.late) parts.push(a.late.count + ' ' + plural(a.late.count, 'parcela atrasada', 'parcelas atrasadas'));
+    return '<details class="alert-fold"><summary><b>' + n + ' ' + plural(n, 'aviso', 'avisos') + '</b><span>' + esc(parts.join(' · ')) + '</span></summary>' + full + '</details>';
+  }
+  var PAGE_DESC = {
+    'vendas:nova': 'Registre a venda e as parcelas do cliente.', 'vendas:feitas': 'Vendas já registradas, para consultar ou corrigir.', 'vendas:cestas': 'Quantas cestas saíram e com quais produtos.',
+    'clientes': 'Quem deve, quanto e até quando.',
+    'compras:merc': 'Compras de mercadoria entram no estoque e no caixa.', 'compras:desp': 'Gastos que não são mercadoria: combustível, frete, extras.',
+    'reposicao:repor': 'O que comprar para montar mais cestas.', 'reposicao:cot': 'Compare os preços entre os comércios.', 'reposicao:listas': 'Listas salvas, para marcar o que já comprou.',
+    'estoque:pos': 'Quanto você tem de cada item.', 'estoque:conf': 'Conte o estoque físico e acerte as diferenças.', 'estoque:ajuste': 'Corrija o estoque manualmente.',
+    'contas:caixa': 'Saldo do caixa, entradas e saídas.', 'contas:receber': 'Parcelas dos clientes, por vencimento.', 'contas:pagar': 'Contas e boletos a pagar.', 'contas:desp': 'Despesas registradas.',
+    'resultado:lucro': 'Lucro, suprimentos e retiradas.', 'resultado:plano': 'Quanto investir e quando o lucro aparece.',
+    'cadastros:cli': 'Dados dos seus clientes.', 'cadastros:prod': 'Produtos da cesta e quantidade por cesta.', 'cadastros:forn': 'Fornecedores e contatos.'
+  };
+  function pageHeadHTML() {
+    var t = ui.tab; if (t === 'painel' || t === 'mais') return '';
+    var label = {}; TABS.forEach(function (x) { label[x[0]] = x[1]; });
+    var sc = NAV_SUBS[t] ? subCurrent(t) : '', title = label[t];
+    if (NAV_SUBS[t]) NAV_SUBS[t].forEach(function (x) { if (x[0] === sc) title = x[1]; });
+    var desc = PAGE_DESC[t + ':' + sc] || PAGE_DESC[t] || '';
+    return '<header class="phead"><h1>' + esc(title) + '</h1>' + (desc ? '<p>' + esc(desc) + '</p>' : '') + '</header>';
+  }
   function alertsHTML(d) {
     var a = E.alerts(S, d), h = '';
     function ban(cls, html, label, tab, sub) {
@@ -4588,7 +4647,7 @@ body[data-tab=painel] .wrap { max-width: 1360px; }
     if (!ui.purch) ui.purch = newPurchDraft();
     var d = ui.purch;
     var pk = ui.pk || 'merc';
-    var h = '<div class="seg" role="tablist" aria-label="Tipo de lançamento" style="margin:0 0 12px">' + [['merc', 'Mercadoria (estoque)'], ['desp', 'Despesa (gasto)']].map(function (x) {
+    var h = '<div class="seg" role="tablist" aria-label="Tipo de lançamento" style="margin:0 0 12px">' + NAV_SUBS.compras.map(function (x) {
       return '<button type="button" role="tab" aria-selected="' + (pk === x[0]) + '" data-act="purch-kind" data-k="' + x[0] + '">' + x[1] + '</button>';
     }).join('') + '</div>';
     if (pk === 'desp') return h + expensesHTML();
@@ -5619,7 +5678,7 @@ body[data-tab=painel] .wrap { max-width: 1360px; }
     var d = E.derive(S), h;
     document.body.dataset.tab = ui.tab;
     $('#crumb').innerHTML = crumbHTML();
-    $('#alerts').innerHTML = alertsHTML(d);
+    $('#alerts').innerHTML = ui.tab === 'painel' ? alertsHTML(d) : alertsCompactHTML(d);
     if (ui.tab === 'painel') h = viewPainel(d);
     else if (ui.tab === 'vendas') h = viewVendas();
     else if (ui.tab === 'clientes') h = viewClientes();
@@ -5630,7 +5689,7 @@ body[data-tab=painel] .wrap { max-width: 1360px; }
     else if (ui.tab === 'config') h = configHTML();
     else if (ui.tab === 'mais') h = maisHTML();
     else h = viewCadastros();
-    $('#view').innerHTML = h;
+    $('#view').innerHTML = pageHeadHTML() + h;
     $('#tabs').innerHTML = navHTML();
     document.title = 'FeiraUP';
     refreshSyncUI();
