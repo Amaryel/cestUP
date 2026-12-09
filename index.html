@@ -960,6 +960,35 @@ body[data-nav=side] nav.tabs button.so, body[data-nav=side] nav.tabs .nav-group 
 .tree .ti button[aria-current] { color: var(--brand); font-weight: 650; background: var(--brand-soft); }
 @media (max-width: 899px) { .tree .tm { min-height: 46px; } .tree .ti button { min-height: 42px; } }
 
+/* ---------- layout lista + detalhe (Clientes) ---------- */
+.md { display: block; }
+.md-list .crow[aria-current] { background: var(--brand-soft); box-shadow: inset 3px 0 0 var(--brand); }
+@media (max-width: 899px) { .md:not(.open) .md-det { display: none; } .md.open .md-list { display: none; } }
+@media (min-width: 900px) {
+  .md { display: grid; grid-template-columns: 340px minmax(0, 1fr); gap: 14px; align-items: start; }
+  .md-det .back { display: none; }
+  .md-list { position: sticky; top: 12px; max-height: calc(100vh - 24px); overflow-y: auto; }
+}
+
+/* ---------- faixa lateral de ícones (computador) ---------- */
+@media (min-width: 900px) {
+  :root { --side-w: 84px; }
+  .side { background: #1f2933 !important; border-right: 0 !important; padding: 14px 6px !important; }
+  .side-brand { justify-content: center; padding: 0 0 12px; }
+  .side-brand div { display: none; }
+  .side-brand svg, .side-brand img { width: 38px; height: 38px; }
+  .tree .tm { flex-direction: column; justify-content: center; gap: 4px; min-height: 60px; padding: 8px 2px; text-align: center; color: #c4cad2; font-size: .68rem; font-weight: 500; border-radius: 6px; }
+  .tree .tm span { flex: 0 0 auto; line-height: 1.15; }
+  .tree .tm svg { width: 22px; height: 22px; color: #c4cad2; }
+  .tree .tm em, .tree .ti { display: none; }
+  .tree .tm:hover { background: #323f4b; }
+  .tree .tm[aria-current=page], .tree .tg.has > .tm { background: #323f4b; color: #fff; box-shadow: inset 3px 0 0 #4fc88a; font-weight: 600; }
+  .tree .tm[aria-current=page] svg, .tree .tg.has > .tm svg { color: #4fc88a; }
+  .tree .tm .nb { position: absolute; top: 4px; right: 10px; }
+}
+body[data-tab=clientes] .wrap { max-width: 1360px; }
+body[data-tab=clientes] .grid.two .big { font-size: 1.5rem; }
+
 </style>
 </head>
 <body>
@@ -3188,7 +3217,8 @@ body[data-nav=side] nav.tabs button.so, body[data-nav=side] nav.tabs .nav-group 
   /* menu lateral em árvore: cada módulo abre as suas telas */
   var MENU = [
     { k: 'painel', l: 'Painel', ic: 'painel', go: ['painel'] },
-    { k: 'm-vendas', l: 'Vendas', ic: 'vendas', items: [['Nova venda', 'vendas', 'nova'], ['Vendas feitas', 'vendas', 'feitas'], ['Cestas vendidas', 'vendas', 'cestas'], ['Fichas e débitos dos clientes', 'clientes', '']] },
+    { k: 'm-vendas', l: 'Vendas', ic: 'vendas', items: [['Nova venda', 'vendas', 'nova'], ['Vendas feitas', 'vendas', 'feitas'], ['Cestas vendidas', 'vendas', 'cestas'] ] },
+    { k: 'clientes', l: 'Clientes', ic: 'clientes', go: ['clientes'] },
     { k: 'm-compras', l: 'Compras', ic: 'compras', items: [['Compra de mercadoria', 'compras', 'merc'], ['O que repor', 'reposicao', 'repor'], ['Cotação de preços', 'reposicao', 'cot'], ['Listas salvas', 'reposicao', 'listas']] },
     { k: 'm-estoque', l: 'Estoque', ic: 'estoque', items: [['Posição', 'estoque', 'pos'], ['Conferência', 'estoque', 'conf'], ['Ajustes', 'estoque', 'ajuste']] },
     { k: 'm-fin', l: 'Financeiro', ic: 'contas', items: [['Caixa', 'contas', 'caixa'], ['A receber', 'contas', 'receber'], ['A pagar', 'contas', 'pagar'], ['Despesas', 'contas', 'desp'], ['Lucro e investimento', 'resultado', 'lucro'], ['Projeção', 'resultado', 'plano']] },
@@ -3198,11 +3228,11 @@ body[data-nav=side] nav.tabs button.so, body[data-nav=side] nav.tabs .nav-group 
   function treeOn(it) { return ui.tab === it[1] && (!it[2] || subCurrent(it[1]) === it[2]); }
   function treeHTML() {
     var a = E.alerts(S, E.derive(S)), ps = E.payablesSummary(S, E.today()), byKey = {}; TABS.forEach(function (t) { byKey[t[0]] = t; });
-    var badge = { 'm-vendas': a.late ? a.late.count : 0, 'm-compras': a.urgent ? '!' : 0, 'm-estoque': a.urgent ? '!' : 0, 'm-fin': ps.lateCount };
+    var badge = { clientes: a.late ? a.late.count : 0, 'm-compras': a.urgent ? '!' : 0, 'm-estoque': a.urgent ? '!' : 0, 'm-fin': ps.lateCount };
     ui.treeOpen = ui.treeOpen || {};
     return '<div class="tree">' + MENU.map(function (m) {
       var icon = '<svg viewBox="0 0 24 24" aria-hidden="true">' + byKey[m.ic][2] + '</svg>', b = badge[m.k] ? '<i class="nb">' + badge[m.k] + '</i>' : '';
-      if (m.go) return '<button type="button" class="tm" data-sub="" data-act="go" data-tab="' + m.go[0] + '"' + (ui.tab === m.go[0] ? ' aria-current="page"' : '') + '>' + icon + '<span>' + m.l + '</span></button>';
+      if (m.go) return '<button type="button" class="tm" data-sub="" data-act="go" data-tab="' + m.go[0] + '"' + (ui.tab === m.go[0] ? ' aria-current="page"' : '') + '>' + icon + '<span>' + m.l + '</span>' + (badge[m.k] ? '<i class="nb">' + badge[m.k] + '</i>' : '') + '</button>';
       var has = m.items.some(treeOn), open = ui.treeOpen[m.k] != null ? ui.treeOpen[m.k] : has;
       return '<div class="tg' + (has ? ' has' : '') + '"><button type="button" class="tm" data-sub="" data-act="tree-toggle" data-k="' + m.k + '" aria-expanded="' + open + '">' + icon + '<span>' + m.l + '</span>' + b + '<em aria-hidden="true">' + (open ? '▾' : '▸') + '</em></button>' +
         (open ? '<div class="ti">' + m.items.map(function (it) { return '<button type="button" data-act="go" data-tab="' + it[1] + '" data-sub="' + it[2] + '"' + (treeOn(it) ? ' aria-current="true"' : '') + '>' + it[0] + '</button>'; }).join('') + '</div>' : '') + '</div>';
@@ -4391,26 +4421,27 @@ body[data-nav=side] nav.tabs button.so, body[data-nav=side] nav.tabs .nav-group 
     if (open <= 0.004) return badge('ok', 'Recebida');
     return late ? badge('bad', 'Atrasada') : badge('info', 'A receber ' + E.money(open));
   }
-  function custRowHTML(r) {
+  function custRowHTML(r, sel) {
     var c = r.c;
-    return '<button type="button" class="crow" data-act="open-cust" data-id="' + c.id + '"><span class="cn"><b>' + esc(c.name) + '</b><small>' + (c.phone ? esc(c.phone) : 'Sem telefone') + '</small></span>' +
+    return '<button type="button" class="crow"' + (sel ? ' aria-current="true"' : '') + ' data-act="open-cust" data-id="' + c.id + '"><span class="cn"><b>' + esc(c.name) + '</b><small>' + (c.phone ? esc(c.phone) : 'Sem telefone') + '</small></span>' +
       '<span class="cv">' + (r.bal.open > 0 ? '<b>' + E.money(r.bal.open) + '</b>' + (r.bal.late > 0 ? badge('bad', 'Atrasado') : badge('info', 'Em dia')) : badge('ok', 'Sem saldo')) + '</span><i aria-hidden="true">›</i></button>';
   }
   function openCust(id) { go('clientes'); ui.custOpen = id; render(); window.scrollTo(0, 0); }
   function openSale(id) { go('vendas', 'feitas'); ui.saleOpen = id; render(); window.scrollTo(0, 0); }
 
   function viewClientes() {
-    if (ui.custOpen && E.byId(S.customers, ui.custOpen)) return custDetailHTML(ui.custOpen);
-    ui.custOpen = null;
+    if (ui.custOpen && !E.byId(S.customers, ui.custOpen)) ui.custOpen = null;
     var cash = E.cash(S), hoje = E.today();
     var rows = S.customers.map(function (c) { return { c: c, bal: E.customerBalance(S, c.id, hoje) }; });
     rows.sort(function (a, b) { return a.c.name.localeCompare(b.c.name, 'pt-BR'); });
     var h = '<div class="grid two"><section class="card"><h2>A receber</h2><div class="big">' + E.money(cash.open) + '</div></section>' +
       '<section class="card"><h2>Atrasado</h2><div class="big" style="color:' + (cash.late > 0 ? 'var(--bad)' : 'inherit') + '">' + E.money(cash.late) + '</div></section></div>';
-    h += '<section class="card" style="margin-top:12px"><div class="cardhead"><h2>Clientes' + (rows.length ? ' <small>(' + rows.length + ')</small>' : '') + '</h2><button class="btn small ghost" data-act="new-cust">+ Novo cliente</button></div>';
+    var selId = ui.custOpen || (rows.slice().sort(function (a, b) { return b.bal.late - a.bal.late || b.bal.open - a.bal.open; })[0] || { c: {} }).c.id;
+    h += '<div class="md' + (ui.custOpen ? ' open' : '') + '"><aside class="md-list"><section class="card"><div class="cardhead"><h2>Clientes' + (rows.length ? ' <small>(' + rows.length + ')</small>' : '') + '</h2><button class="btn small ghost" data-act="new-cust">+ Novo cliente</button></div>';
     if (!rows.length) h += '<div class="empty">Nenhum cliente cadastrado. Eles são criados ao registrar a primeira venda ou em "Novo cliente".</div>';
-    else h += '<div class="crows">' + rows.map(custRowHTML).join('') + '</div>';
-    return h + '</section>';
+    else h += '<div class="crows">' + rows.map(function (r) { return custRowHTML(r, r.c.id === selId); }).join('') + '</div>';
+    h += '</section></aside><div class="md-det">' + (selId ? custDetailHTML(selId) : '') + '</div></div>';
+    return h;
   }
 
   function custDetailHTML(id) {
@@ -5863,6 +5894,7 @@ body[data-nav=side] nav.tabs button.so, body[data-nav=side] nav.tabs .nav-group 
     if (act === 'conf-clear') { var cc = confState(); cc.counts = {}; cc.skip = {}; confSave(); return render(); }
     if (act === 'conf-new') { ui.conf = null; confState(); return render(); }
     if (act === 'est-view') { ui.ev = b.dataset.v; return render(); }
+    if (act === 'tree-toggle' && window.matchMedia && window.matchMedia('(min-width: 900px)').matches) { var m0 = MENU.filter(function (x) { return x.k === b.dataset.k; })[0]; if (m0) { var f0 = m0.items.filter(treeOn)[0] || m0.items[0]; return go(f0[1], f0[2]); } }
     if (act === 'tree-toggle') { ui.treeOpen = ui.treeOpen || {}; var tk = b.dataset.k, cur = ui.treeOpen[tk]; if (cur == null) { var mm = MENU.filter(function (x) { return x.k === tk; })[0]; cur = !!(mm && mm.items.some(treeOn)); } ui.treeOpen[tk] = !cur; return render(); }
     if (act === 'rep-view') { ui.rv = b.dataset.v; return render(); }
     if (act === 'save-repl') return saveRepl(b.dataset.kind);
