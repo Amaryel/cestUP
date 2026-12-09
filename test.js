@@ -249,6 +249,20 @@ eq('migração idempotente', JSON.stringify(E.migrate(JSON.parse(JSON.stringify(
   const cf3 = E.cashflow(m, null, null, hoje);
   eq('despesa do caixa diminui o caixa; do bolso não', [cf3.expenses, cf3.balance], [120, 1200 - 900 - 120]);
   eq('despesa do bolso conta como dinheiro que o dono colocou', E.ownerCapital(m).expenses, 30);
+  // suprimento + extrato: o financeiro precisa bater
+  const lg = E.cashLedger(m, hoje), cf4 = E.cashflow(m, null, null, hoje);
+  eq('extrato fecha com o caixa', lg.balance, cf4.balance);
+  eq('entradas - saídas = caixa', E.round2(cf4.entradas - cf4.saidas), cf4.balance);
+  eq('suprimento = aportes + tudo pago do bolso', [cf4.supply, cf4.pocket, cf4.pocketBuy, cf4.pocketBills, cf4.pocketExpenses], [700 + 100 + 150 + 30, 280, 100, 150, 30]);
+  eq('extrato mostra suprimento e a compra', lg.rows.filter(r => r.date === '2026-11-05').map(r => [r.kind, r.amount]), [['suprimento', 100], ['compra', -100]]);
+  const q = E.newState();
+  q.customers.push({ id: 'c', name: 'Rita' });
+  q.sales.push({ id: 'v', date: '2026-11-01', customerId: 'c', qty: 1, price: 170, items: {}, parcels: [{ id: 'a', due: '2026-11-10', amount: 170, paid: true, received: 170, kind: 'prazo', pays: [{ date: '2026-11-10', method: 'pix', amount: 170 }] }] });
+  q.purchases.push({ id: 'p', date: '2026-11-11', supplierId: '', note: '', items: [{ pid: 'p_sal', qty: 1, total: 50 }] });
+  const qm = E.migrate(JSON.parse(JSON.stringify(q)));
+  eq('parcela 170 recebida e 50 em compras = 120 no caixa', [E.cashflow(qm, null, null, hoje).balance, E.cashLedger(qm, hoje).balance], [120, 120]);
+  qm.purchases[0].paidFrom = 'pessoal';
+  eq('mesma compra do bolso: caixa continua 170 (entra e sai 50)', [E.cashflow(qm, null, null, hoje).balance, E.cashflow(qm, null, null, hoje).supply, E.cashLedger(qm, hoje).balance], [170, 50, 170]);
   const dbx = E.dashboard(m, 'mes', hoje);
   eq('painel: lucro líquido = lucro bruto - despesas', [dbx.cur.expenses.total, dbx.cur.net], [150, E.round2(dbx.cur.profit - 150)]);
   eq('migração: despesa inválida some, categoria desconhecida vira Outros', E.migrate({ v: 1, state: { expenses: [{ id: 'a', date: '2026-11-01', amount: 10, cat: 'zzz' }, { id: 'b', amount: 0 }] } }).expenses.map(x => x.cat), ['Outros']);

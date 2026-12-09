@@ -900,7 +900,7 @@
       (d.kind === 'parcel' ? '<div class="field"><label for="pay-amt">Valor recebido agora (R$)</label><input id="pay-amt" type="text" inputmode="decimal" autocomplete="off" data-payamt="1" value="' + esc(d.amt) + '"><small id="pay-amt-h">' + payAmtHelp(d) + '</small>' +
         '<div class="actions" style="margin-top:6px"><button type="button" class="btn small ghost" data-act="pay-full">Receber tudo (' + E.money(d.max) + ')</button></div></div>' : '') +
       '<div class="field"><label>Como foi pago?</label><div id="payPick">' + payPickerHTML('dlg', d.total) + '</div></div>' +
-      (d.kind === 'bill' ? '<div class="field"><label id="pfrom-l">De onde saiu o dinheiro?</label><div class="seg" role="radiogroup" aria-labelledby="pfrom-l" style="margin:0">' + [['caixa', 'Caixa da feira'], ['pessoal', 'Meu bolso']].map(function (m) { return '<button type="button" role="radio" aria-checked="' + (d.from === m[0]) + '" data-act="pay-from" data-m="' + m[0] + '">' + m[1] + '</button>'; }).join('') + '</div><small>Do caixa da feira diminui o caixa. Do seu bolso, não.</small></div>' : '') +
+      (d.kind === 'bill' ? '<div class="field"><label id="pfrom-l">De onde saiu o dinheiro?</label><div class="seg" role="radiogroup" aria-labelledby="pfrom-l" style="margin:0">' + [['caixa', 'Caixa da feira'], ['pessoal', 'Meu bolso (suprimento)']].map(function (m) { return '<button type="button" role="radio" aria-checked="' + (d.from === m[0]) + '" data-act="pay-from" data-m="' + m[0] + '">' + m[1] + '</button>'; }).join('') + '</div><small>Do caixa da feira diminui o caixa. Do seu bolso entra como suprimento e sai como pagamento: o caixa não muda.</small></div>' : '') +
       (d.err ? '<div class="msg bad" role="alert">' + esc(d.err) + '</div>' : '') +
       '<div class="actions"><button type="button" class="btn big" data-act="pay-ok">' + (d.kind === 'bill' ? 'Confirmar pagamento' : 'Confirmar recebimento') + '</button><button type="button" class="btn ghost" data-act="pay-cancel">Cancelar</button></div></div>';
   }
@@ -1737,7 +1737,7 @@
     h += '<section class="card" id="purchCard"><h2>' + (d.editId ? 'Editar compra' : d.fromExp ? 'Compra a partir de despesa' : 'Nova compra') + '</h2>' + (d.editId ? '<p class="sub"><small>Altere data, itens, quantidades e valores. O estoque e o custo dos produtos se ajustam sozinhos.</small></p>' : '') + '<form id="purchForm" novalidate>' +
       '<div class="field"><label for="pu-date">Data</label><input id="pu-date" type="date" data-bind="purch.date" value="' + d.date + '"></div>' +
       '<div class="field"><label for="pu-sup">Fornecedor</label><select id="pu-sup" data-bind="purch.supplierId"><option value="">Sem fornecedor</option>' + S.suppliers.map(function (s) { return '<option value="' + s.id + '"' + (d.supplierId === s.id ? ' selected' : '') + '>' + esc(s.name) + '</option>'; }).join('') + '</select></div>' +
-      '<div class="field"><label for="pu-how">Pagamento</label><select id="pu-how" data-bind="purch.payHow"' + (d.editId && d.payHow === 'prazo' ? ' disabled' : '') + '>' + [['caixa', 'Já paguei com o dinheiro da feira'], ['pessoal', 'Já paguei do meu bolso']].concat(!d.editId || d.payHow === 'prazo' ? [['prazo', 'Vou pagar depois (conta a pagar)']] : []).map(function (o) { return '<option value="' + o[0] + '"' + (d.payHow === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select></div>' +
+      '<div class="field"><label for="pu-how">Pagamento</label><select id="pu-how" data-bind="purch.payHow"' + (d.editId && d.payHow === 'prazo' ? ' disabled' : '') + '>' + [['caixa', 'Já paguei com o dinheiro da feira'], ['pessoal', 'Já paguei do meu bolso (suprimento)']].concat(!d.editId || d.payHow === 'prazo' ? [['prazo', 'Vou pagar depois (conta a pagar)']] : []).map(function (o) { return '<option value="' + o[0] + '"' + (d.payHow === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select></div>' +
       '<div class="field" id="payDueBox"' + (d.payHow === 'prazo' ? '' : ' hidden') + '><label for="pu-due">Vence em</label><input id="pu-due" type="date" data-bind="purch.payDue" value="' + d.payDue + '"></div>' +
       '<div class="field"><label for="pu-note">Observação (opcional)</label><input id="pu-note" type="text" autocomplete="off" placeholder="Ex.: pedido 123, pago no débito" data-bind="purch.note" value="' + esc(d.note) + '"></div>' +
       '<div class="field"><label id="pmode-l">Como você vai digitar o valor?</label><div class="seg" role="radiogroup" aria-labelledby="pmode-l" style="margin:0">' +
@@ -1751,7 +1751,7 @@
     var list = S.purchases.slice().sort(function (a, b) { return a.date < b.date ? 1 : a.date > b.date ? -1 : 0; });
     h += '<section class="card"><h2>Compras registradas</h2>';
     var bulkP = S.purchases.filter(function (x) { return !x.payableId && x.paidFrom !== 'pessoal'; }).length, bulkX = S.expenses.filter(function (x) { return x.from !== 'pessoal'; }).length, bulkN = bulkP + bulkX;
-    if (bulkN) h += '<p class="sub"><small>Tudo o que você já gastou saiu do seu bolso? Marque as compras e despesas como "do meu bolso": o caixa não desconta e o valor conta como investimento seu no negócio.</small></p><div class="actions" style="margin:0 0 12px"><button class="btn small ' + (ui.armBulk ? 'danger armed' : 'ghost') + '" data-act="purch-bulk">' + (ui.armBulk ? 'Confirmar: marcar ' + bulkP + ' ' + plural(bulkP, 'compra', 'compras') + ' e ' + bulkX + ' ' + plural(bulkX, 'despesa', 'despesas') + ' como do meu bolso' : 'Marcar tudo como do meu bolso') + '</button></div>';
+    if (bulkN) h += '<p class="sub"><small>Tudo o que você já gastou saiu do seu bolso? Marque as compras e despesas como "do meu bolso": o valor entra no caixa como suprimento e sai como compra, então o saldo não muda.</small></p><div class="actions" style="margin:0 0 12px"><button class="btn small ' + (ui.armBulk ? 'danger armed' : 'ghost') + '" data-act="purch-bulk">' + (ui.armBulk ? 'Confirmar: marcar ' + bulkP + ' ' + plural(bulkP, 'compra', 'compras') + ' e ' + bulkX + ' ' + plural(bulkX, 'despesa', 'despesas') + ' como do meu bolso' : 'Marcar tudo como do meu bolso') + '</button></div>';
     if (!list.length) h += '<div class="empty">Nenhuma compra registrada ainda.</div>';
     else h += '<div class="list">' + list.map(function (pu) {
       var total = E.round2(pu.items.reduce(function (a, i) { return a + E.num(i.total); }, 0));
@@ -1784,7 +1784,7 @@
 
   function purchPayBadge(pu) {
     if (pu.payableId) { var b = E.byId(S.payables, pu.payableId); if (b) return '<div style="margin:4px 0">' + E.billStatus(b, E.today()).map(function (x) { return badge(x.cls, 'Conta: ' + x.text); }).join(' ') + ' <small>vence ' + E.fdate(b.due) + '</small></div>'; }
-    return pu.paidFrom === 'pessoal' ? '<div style="margin:4px 0">' + badge('info', 'Pago do meu bolso') + '</div>' : '';
+    return pu.paidFrom === 'pessoal' ? '<div style="margin:4px 0">' + badge('info', 'Suprimento · pago do meu bolso') + '</div>' : '';
   }
   function submitPurch() {
     var d = ui.purch, errs = [], items = [], newProds = [];
@@ -1850,18 +1850,18 @@
   function lucroHTML() {
     var r = E.investmentReturn(S, E.today()), col = function (n) { return n < -0.004 ? 'var(--bad)' : 'var(--ok)'; };
     var row = function (label, val, sign, note) { return '<div class="cf-row"><span>' + label + (note ? '<small>' + note + '</small>' : '') + '</span><b>' + (sign || '') + E.money(val) + '</b></div>'; };
-    var h = r.unfunded > 0.004 ? '<section class="card"><div class="msg bad" role="status"><b>Faltou registrar de onde veio ' + E.money(r.unfunded) + '.</b><br>As compras passaram do que você recebeu das parcelas. Se o dinheiro foi seu, lance como aporte em Caixa (ou marque "do meu bolso" nas compras) para o investimento aparecer certo.</div><div class="actions"><button type="button" class="btn small" data-act="go" data-tab="contas" data-sub="caixa">Ir para o Caixa</button></div></section>' : '';
-    h += '<section class="card"><h2>Seu dinheiro no negócio</h2><div class="big">' + E.money(r.invested) + '</div><small>Investido do seu bolso: aportes + compras e contas que você pagou com o seu dinheiro.</small>' +
+    var h = r.unfunded > 0.004 ? '<section class="card"><div class="msg bad" role="status"><b>Faltou registrar de onde veio ' + E.money(r.unfunded) + '.</b><br>As compras passaram do que você recebeu das parcelas. Se o dinheiro foi seu, lance um suprimento em Caixa (ou marque "do meu bolso" nas compras) para o investimento aparecer certo.</div><div class="actions"><button type="button" class="btn small" data-act="go" data-tab="contas" data-sub="caixa">Ir para o Caixa</button></div></section>' : '';
+    h += '<section class="card"><h2>Seus suprimentos</h2><div class="big">' + E.money(r.invested) + '</div><small>Suprimentos: o dinheiro seu que entrou no caixa (lançado ou pago do bolso).</small>' +
       '<div class="kpis three" style="margin-top:12px"><div class="kpi"><b>' + E.money(r.withdrawn) + '</b><span>Já retirou</span></div>' +
       '<div class="kpi"><b>' + E.money(r.received) + '</b><span>Recebido das parcelas</span></div>' +
       '<div class="kpi"><b>' + E.money(r.reinvested) + '</b><span>Reinvestido em compras</span></div></div></section>';
-    h += '<section class="card"><h2>Resultado até agora</h2><div class="big" style="color:' + col(r.result) + '">' + E.money(r.result) + '</div>' +
-      '<small>' + (r.result < -0.004 ? 'Ainda não há lucro: o negócio vale menos do que você colocou. Faltam ' + E.money(-r.result) + ' para o investimento voltar.' : r.result > 0.004 ? 'Lucro acumulado, já descontando tudo o que você investiu.' : 'Empatado: o investimento voltou por inteiro.') + '</small>' +
+    h += '<section class="card"><h2>Lucro até agora</h2><div class="big" style="color:' + col(r.result) + '">' + E.money(r.result) + '</div>' +
+      '<small>' + (r.result < -0.004 ? 'Ainda sem lucro: caixa, estoque e parcelas somam menos do que os suprimentos que você colocou.' : r.result > 0.004 ? 'Lucro acumulado, já descontando todos os suprimentos que você colocou.' : 'Empatado: tudo o que você colocou está de volta.') + '</small>' +
       '<div class="cf-list" style="margin-top:10px">' +
-      row('Em caixa', r.caixa, '', 'recebido + aportes − compras pagas − retiradas') + row('Estoque, a custo', r.stock, '+', 'dinheiro parado em mercadoria') + row('Parcelas a receber', r.aReceber, '+', 'se todos os clientes pagarem') +
-      row('Contas a pagar', r.aPagar, '− ') + row('Já retirado', r.withdrawn, '+') + row('Investido do seu bolso', r.invested, '− ') +
+      row('Em caixa', r.caixa, '', 'recebido + suprimentos − compras, contas e despesas − retiradas') + row('Estoque, a custo', r.stock, '+', 'dinheiro parado em mercadoria') + row('Parcelas a receber', r.aReceber, '+', 'se todos os clientes pagarem') +
+      row('Contas a pagar', r.aPagar, '− ') + row('Já retirado', r.withdrawn, '+') + row('Suprimentos (seu dinheiro)', r.invested, '− ') +
       '<div class="cf-row"><span><b>Resultado</b></span><b style="color:' + col(r.result) + '">' + E.money(r.result) + '</b></div></div>' +
-      '<p class="sub"><small>Comprar estoque não é prejuízo: o dinheiro vira mercadoria, e volta quando as cestas são vendidas e as parcelas recebidas. O lucro só aparece depois que tudo o que você colocou for coberto.</small></p></section>';
+      '<p class="sub"><small>Comprar estoque não é prejuízo: o dinheiro vira mercadoria, e volta quando as cestas são vendidas e as parcelas recebidas. O lucro só aparece depois que os suprimentos que você colocou forem cobertos.</small></p></section>';
     var list = r.months.filter(function (m) { return m.due || m.received || m.bought || m.ownerIn || m.withdrawn; });
     h += '<section class="card"><h2>Lucro por vencimento</h2><p class="sub"><small>O lucro vem das parcelas. Cada parcela que vence no mês leva a sua parte do custo da cesta: só conta como lucro de verdade o que for recebido.</small></p>';
     if (!list.length) h += '<div class="empty">Ainda não há parcelas nem compras.</div>';
@@ -1874,9 +1874,41 @@
         '<div class="cf-row"><span><b>Lucro já recebido</b><small>fatia de lucro do que entrou</small></span><b style="color:' + col(m.profitGot) + '">' + E.money(m.profitGot) + '</b></div>' +
         '<div class="cf-row"><span><b>Lucro previsto do mês</b><small>se todas as parcelas forem pagas</small></span><b style="color:' + col(m.profitDue) + '">' + E.money(m.profitDue) + '</b></div>' +
         '<div class="cf-row"><span>Comprei de estoque no mês</span><b>' + E.money(m.bought) + '</b></div>' +
-        '<div class="cf-row"><span>Dinheiro seu colocado<small>aportes e compras pagas do bolso</small></span><b>' + E.money(m.ownerIn) + '</b></div>' +
+        '<div class="cf-row"><span>Dinheiro seu colocado<small>suprimentos lançados e pagos do bolso</small></span><b>' + E.money(m.ownerIn) + '</b></div>' +
         '<div class="cf-row"><span>Retiradas</span><b>' + E.money(m.withdrawn) + '</b></div></div></details>';
     }).join('') + '</div>';
+    return h + '</section>';
+  }
+
+  /* Conferência do caixa: entradas − saídas = saldo, mais o extrato dia a dia com o saldo corrente */
+  function cashRecHTML(hoje) {
+    var cf = E.cashflow(S, null, null, hoje), lg = E.cashLedger(S, hoje), ok = Math.abs(lg.balance - cf.balance) < 0.005 && Math.abs(cf.entradas - cf.saidas - cf.balance) < 0.005;
+    var line = function (l, v, sg) { return '<div class="cf-row"><span>' + l + '</span><b>' + (sg || '') + E.money(v) + '</b></div>'; };
+    var h = '<section class="card"><h2>Conferência do caixa</h2><div class="cf-list">' +
+      line('Recebido das vendas', cf.received, '+ ') + line('Suprimentos <small>(seu dinheiro: lançado e pago do bolso)</small>', cf.supply, '+ ') +
+      '<div class="cf-row"><span><b>Entrou</b></span><b>' + E.money(cf.entradas) + '</b></div>' +
+      line('Compras', cf.reinvested + cf.pocketBuy, '− ') + line('Contas pagas', cf.bills + cf.pocketBills, '− ') + line('Despesas', cf.expenses + cf.pocketExpenses, '− ') + line('Retiradas', cf.withdrawn, '− ') +
+      '<div class="cf-row"><span><b>Saiu</b></span><b>' + E.money(cf.saidas) + '</b></div>' +
+      '<div class="cf-row"><span><b>Em caixa</b><small>entrou − saiu</small></span><b style="color:' + (cf.balance < 0 ? 'var(--bad)' : 'var(--ok)') + '">' + E.money(cf.balance) + '</b></div></div>' +
+      (ok ? '<p class="sub"><small>O extrato abaixo fecha com este saldo.</small></p>' : '<div class="msg bad" role="status">O extrato não fecha com o saldo do caixa. Avise para conferirmos os lançamentos.</div>');
+    var rows = lg.rows.slice().reverse().slice(0, 40);
+    h += rows.length ? '<details class="more"><summary>Extrato do caixa (últimos ' + rows.length + ' lançamentos)</summary><div class="cf-list">' + rows.map(function (r) {
+      return '<div class="cf-row"><span>' + esc(r.label) + '<small>' + E.fdate(r.date) + ' · saldo ' + E.money(r.balance) + '</small></span><b style="color:' + (r.amount < 0 ? 'var(--bad)' : 'var(--ok)') + '">' + (r.amount < 0 ? '− ' : '+ ') + E.money(Math.abs(r.amount)) + '</b></div>';
+    }).join('') + '</div></details>' : '';
+    // parcelas recebidas, uma a uma, por mês
+    var rec = [];
+    E.allParcels(S).forEach(function (r) {
+      E.paysOf(r.sale, r.parcel, hoje).forEach(function (x) { rec.push({ date: x.date, who: custName(r.sale.customerId), due: r.parcel.due, method: x.method, amount: x.amount }); });
+    });
+    rec.sort(function (a, b) { return a.date < b.date ? 1 : a.date > b.date ? -1 : 0; });
+    var tot = E.round2(rec.reduce(function (a, x) { return a + x.amount; }, 0)), months = {}, order = [];
+    rec.forEach(function (x) { var k = x.date.slice(0, 7); if (!months[k]) { months[k] = []; order.push(k); } months[k].push(x); });
+    h += '<h3 style="margin:16px 0 4px">Parcelas recebidas</h3><p class="sub"><small>' + rec.length + ' ' + plural(rec.length, 'recebimento', 'recebimentos') + ' · total ' + E.money(tot) + (Math.abs(tot - cf.received) < 0.005 ? ' (igual ao "Recebido das vendas")' : ' (não bate com o caixa: ' + E.money(cf.received) + ')') + '</small></p>';
+    h += rec.length ? order.map(function (k, i) {
+      var list = months[k], sub = E.round2(list.reduce(function (a, x) { return a + x.amount; }, 0));
+      return '<details class="srow"' + (i === 0 ? ' open' : '') + '><summary><span class="sn"><b>' + E.fmonth(k) + '</b><small>' + list.length + ' ' + plural(list.length, 'recebimento', 'recebimentos') + '</small></span><span class="sq"><b>' + E.money(sub) + '</b><small>recebido</small></span></summary><div class="cf-list">' +
+        list.map(function (x) { return '<div class="cf-row"><span>' + esc(x.who) + '<small>Recebido em ' + E.fdate(x.date) + (x.due && x.due !== x.date ? ' · venc. ' + E.fdate(x.due) : '') + (x.method ? ' · ' + esc(E.methodName(x.method)) : '') + '</small></span><b>' + E.money(x.amount) + '</b></div>'; }).join('') + '</div></details>';
+    }).join('') : '<div class="empty">Nenhuma parcela recebida ainda.</div>';
     return h + '</section>';
   }
 
@@ -1888,26 +1920,29 @@
       '<div class="kpi ' + (cf.balance < 0 ? 'bad' : 'ok') + '"><b>' + E.money(cf.balance) + '</b><span>Em caixa agora</span></div>' +
       '<div class="kpi ' + (ps.late > 0 ? 'bad' : '') + '"><b>' + E.money(ps.open) + '</b><span>A pagar' + (ps.late > 0 ? ' (' + E.money(ps.late) + ' vencido)' : '') + '</span></div>' +
       '<div class="kpi ' + (free < 0 ? 'bad' : 'ok') + '" style="grid-column:1/-1"><b>' + E.money(Math.max(0, free)) + '</b><span>' + (free < 0 ? 'Faltam ' + E.money(-free) + ' para cobrir as contas em aberto' : 'Pode retirar para a sua conta e ainda cobrir as contas em aberto') + '</span></div></div>' +
-      '<p class="sub" style="margin-top:10px"><small>Em caixa = o que você recebeu das vendas, menos compras e contas pagas com o dinheiro da feira e menos as retiradas. O que você paga do seu bolso não diminui o caixa.</small></p></section>';
+      '<p class="sub" style="margin-top:10px"><small>Em caixa = o que você recebeu das vendas, menos compras e contas pagas com o dinheiro da feira e menos as retiradas. Pagamento do seu bolso entra como suprimento e sai como pagamento no mesmo dia, então não muda o saldo.</small></p></section>';
+    h += cashRecHTML(hoje);
 
     var oc = E.ownerCapital(S), ct = ui.ct || (ui.ct = { date: E.today(), amount: '', note: '', method: lastPayMode() });
     sec.caixa += h; h = '';
+    var ir = E.investmentReturn(S, hoje);
     h += '<section class="card"><h2>Meu dinheiro no negócio</h2><div class="kpis">' +
-      '<div class="kpi"><b>' + E.money(oc.total) + '</b><span>Coloquei até agora</span></div>' +
+      '<div class="kpi"><b>' + E.money(oc.total) + '</b><span>Suprimentos (seu dinheiro)</span></div>' +
       '<div class="kpi"><b>' + E.money(oc.withdrawn) + '</b><span>Já retirei</span></div>' +
-      '<div class="kpi ' + (oc.extra > 0 ? 'ok' : oc.toRecover > 0 ? '' : 'ok') + '" style="grid-column:1/-1"><b>' + E.money(oc.extra > 0 ? oc.extra : oc.toRecover) + '</b><span>' + (oc.extra > 0 ? 'Retirado além do que você colocou (lucro)' : oc.toRecover > 0 ? 'Falta recuperar do que você colocou' : 'Tudo o que você colocou já voltou') + '</span></div></div>' +
-      '<div class="lines" style="margin-top:8px"><div class="line"><span>Aportes registrados</span><span>' + E.money(oc.contributions) + '</span></div>' +
+      '<div class="kpi ' + (ir.result < -0.004 ? 'bad' : 'ok') + '" style="grid-column:1/-1"><b>' + E.money(ir.result) + '</b><span>' + (ir.result < -0.004 ? 'Ainda sem lucro (veja o detalhe em Investimento)' : 'Lucro até agora') + '</span></div></div>' +
+      '<div class="lines" style="margin-top:8px"><div class="line"><span>Suprimentos lançados</span><span>' + E.money(oc.contributions) + '</span></div>' +
       '<div class="line"><span>Compras pagas do seu bolso <small>(' + oc.purchasesCount + ')</small></span><span>' + E.money(oc.purchases) + '</span></div>' +
-      '<div class="line"><span>Contas pagas do seu bolso</span><span>' + E.money(oc.bills) + '</span></div></div>' +
-      '<h3 style="margin:16px 0 4px">Colocar dinheiro no negócio</h3><p class="sub"><small>Use quando você põe dinheiro seu no caixa da feira. Compras que você pagou do bolso já contam sozinhas.</small></p><form id="ctForm" novalidate>' +
+      '<div class="line"><span>Contas pagas do seu bolso</span><span>' + E.money(oc.bills) + '</span></div>' +
+      '<div class="line"><span>Despesas pagas do seu bolso</span><span>' + E.money(oc.expenses) + '</span></div></div>' +
+      '<h3 style="margin:16px 0 4px">Lançar suprimento</h3><p class="sub"><small>Use quando você põe dinheiro seu no caixa da feira. O que você paga do bolso já entra sozinho como suprimento.</small></p><form id="ctForm" novalidate>' +
       '<div class="row"><div class="field"><label for="k-amount">Valor (R$)</label><input id="k-amount" type="text" inputmode="decimal" autocomplete="off" placeholder="0,00" data-bind="ct.amount" value="' + esc(ct.amount) + '"></div>' +
       '<div class="field"><label for="k-date">Data</label><input id="k-date" type="date" data-bind="ct.date" value="' + ct.date + '"></div></div>' +
       '<div class="field"><label id="km-l">Como foi?</label><div class="seg" role="radiogroup" aria-labelledby="km-l" style="margin:0">' + [['pix', 'Pix'], ['dinheiro', 'Dinheiro']].map(function (m) { return '<button type="button" role="radio" aria-checked="' + (ct.method === m[0]) + '" data-act="ct-method" data-m="' + m[0] + '">' + m[1] + '</button>'; }).join('') + '</div></div>' +
       '<div class="field"><label for="k-note">Observação (opcional)</label><input id="k-note" type="text" autocomplete="off" placeholder="Ex.: investimento inicial" data-bind="ct.note" value="' + esc(ct.note) + '"></div>' +
-      '<div id="ctMsg">' + msgHTML('ct') + '</div><div class="actions"><button type="submit" class="btn">Registrar aporte</button></div></form>' +
-      (S.contributions.length ? '<h3 style="margin:16px 0 8px">Aportes feitos</h3><div class="list">' + S.contributions.slice().sort(function (a, b) { return a.date < b.date ? 1 : a.date > b.date ? -1 : 0; }).slice(0, 10).map(function (w) {
+      '<div id="ctMsg">' + msgHTML('ct') + '</div><div class="actions"><button type="submit" class="btn">Registrar suprimento</button></div></form>' +
+      (S.contributions.length ? '<h3 style="margin:16px 0 8px">Suprimentos lançados</h3><div class="list">' + S.contributions.slice().sort(function (a, b) { return a.date < b.date ? 1 : a.date > b.date ? -1 : 0; }).slice(0, 10).map(function (w) {
         return '<div class="item"><div class="head"><b>' + E.fdate(w.date) + (w.method ? ' · ' + E.methodName(w.method) : '') + '</b><b>' + E.money(w.amount) + '</b></div>' + (w.note ? '<small>' + esc(w.note) + '</small>' : '') +
-          '<div class="actions"><button class="btn small danger" data-act="del" data-kind="ct" data-id="' + w.id + '" data-label="Excluir aporte">Excluir aporte</button></div></div>';
+          '<div class="actions"><button class="btn small danger" data-act="del" data-kind="ct" data-id="' + w.id + '" data-label="Excluir suprimento">Excluir suprimento</button></div></div>';
       }).join('') + '</div>' : '') + '</section>';
 
     var bd = ui.bill;
@@ -2003,7 +2038,7 @@
       '<div class="field"><label for="x-cat">Tipo de despesa</label><select id="x-cat" data-bind="exp.cat">' + E.EXPENSE_CATS.map(function (c) { return '<option' + (ed.cat === c ? ' selected' : '') + '>' + c + '</option>'; }).join('') + '</select></div>' +
       '<div class="field"><label for="x-desc">Descrição (opcional)</label><input id="x-desc" type="text" autocomplete="off" placeholder="Ex.: gasolina da ida à feira" data-bind="exp.desc" value="' + esc(ed.desc) + '"></div>' +
       seg('xm', 'exp-method', ed.method, { label: 'Como pagou?', items: [['pix', 'Pix'], ['dinheiro', 'Dinheiro']] }) +
-      seg('xf', 'exp-from', ed.from, { label: 'De onde saiu o dinheiro?', items: [['caixa', 'Caixa da feira'], ['pessoal', 'Meu bolso']], hint: 'Do caixa da feira diminui o caixa. Do seu bolso, não, mas continua contando como despesa e como dinheiro que você colocou.' }) +
+      seg('xf', 'exp-from', ed.from, { label: 'De onde saiu o dinheiro?', items: [['caixa', 'Caixa da feira'], ['pessoal', 'Meu bolso (suprimento)']], hint: 'Do caixa da feira diminui o caixa. Do seu bolso entra como suprimento e sai como despesa: o caixa não muda.' }) +
       '<div id="expMsg">' + msgHTML('exp') + '</div><div class="actions"><button type="submit" class="btn big">Registrar despesa</button></div></form></section>';
     h += '<section class="card"><h2>Despesas deste mês</h2>';
     if (!mon.count) h += '<div class="empty">Nenhuma despesa neste mês.</div>';
@@ -2045,7 +2080,7 @@
     if (errs.length) { setMsg('ct', 'bad', errs); $('#ctMsg').innerHTML = msgHTML('ct'); return; }
     S.contributions.push({ id: E.uid(), date: d.date, amount: E.round2(v), method: d.method, note: d.note.trim() });
     rememberPayMode(d.method);
-    setMsg('ct', null); ui.ct = null; toast('Aporte registrado. O caixa aumentou.'); commit();
+    setMsg('ct', null); ui.ct = null; toast('Suprimento registrado. O caixa aumentou.'); commit();
   }
   function submitWd() {
     var d = ui.wd, v = E.parseNum(d.amount), errs = [];
