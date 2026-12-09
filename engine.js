@@ -1216,35 +1216,48 @@
   function cashLedger(state, hoje) {
     hoje = hoje || today();
     var rows = [], seq = 0;
-    function add(date, kind, label, amount) { rows.push({ date: date, kind: kind, label: label, amount: round2(amount), seq: seq++ }); }
+    function add(date, kind, label, amount, method, ref) { var r = { date: date, kind: kind, label: label, amount: round2(amount), seq: seq++ }; if (ref) { r.method = METHODS[method] ? method : ''; r.ref = ref; } rows.push(r); }
     allParcels(state).forEach(function (r) {
       var nm = r.sale && (r.sale.customerName || r.sale.customer || r.sale.cliente || r.sale.name) || '';
-      paysOf(r.sale, r.parcel, hoje).forEach(function (x) { add(x.date, 'recebido', 'Recebimento' + (nm ? ' · ' + nm : ''), x.amount); });
+      paysOf(r.sale, r.parcel, hoje).forEach(function (x, i) { add(x.date, 'recebido', 'Recebimento' + (nm ? ' · ' + nm : ''), x.amount, x.method, x.est ? null : { t: 'pay', sale: r.sale.id, parcel: r.parcel.id, i: i }); });
     });
-    (state.contributions || []).forEach(function (w) { add(w.date, 'suprimento', 'Suprimento' + (w.note ? ' · ' + w.note : ''), w.amount); });
+    (state.contributions || []).forEach(function (w) { add(w.date, 'suprimento', 'Suprimento' + (w.note ? ' · ' + w.note : ''), w.amount, w.method, { t: 'ct', id: w.id }); });
     (state.purchases || []).forEach(function (pu) {
       if (pu.payableId) return;
       var t = purchaseTotal(pu);
       if (pu.paidFrom === 'pessoal') add(pu.date, 'suprimento', 'Suprimento · compra paga do bolso', t);
       var sp = (state.suppliers || []).filter(function (q) { return q.id === pu.supplierId; })[0];
-      add(pu.date, 'compra', 'Compra' + (sp ? ' · ' + sp.name : ''), -t);
+      add(pu.date, 'compra', 'Compra' + (sp ? ' · ' + sp.name : ''), -t, pu.method, pu.paidFrom === 'pessoal' ? null : { t: 'pu', id: pu.id });
     });
     (state.payables || []).forEach(function (b) {
-      (b.pays || []).forEach(function (x) {
+      (b.pays || []).forEach(function (x, i) {
         if (x.from === 'pessoal') add(x.date, 'suprimento', 'Suprimento · conta paga do bolso', x.amount);
-        add(x.date, b.purchaseId ? 'compra' : 'conta', (b.purchaseId ? 'Compra a prazo' : 'Conta') + (b.desc ? ' · ' + b.desc : ''), -x.amount);
+        add(x.date, b.purchaseId ? 'compra' : 'conta', (b.purchaseId ? 'Compra a prazo' : 'Conta') + (b.desc ? ' · ' + b.desc : ''), -x.amount, x.method, x.from === 'pessoal' ? null : { t: 'bp', id: b.id, i: i });
       });
     });
     (state.expenses || []).forEach(function (x) {
       if (x.from === 'pessoal') add(x.date, 'suprimento', 'Suprimento · despesa paga do bolso', x.amount);
-      add(x.date, 'despesa', 'Despesa' + (x.desc || x.note ? ' · ' + (x.desc || x.note) : ''), -x.amount);
+      add(x.date, 'despesa', 'Despesa' + (x.desc || x.note ? ' · ' + (x.desc || x.note) : ''), -x.amount, x.method, x.from === 'pessoal' ? null : { t: 'ex', id: x.id });
     });
-    (state.withdrawals || []).forEach(function (w) { add(w.date, 'retirada', 'Retirada' + (w.note ? ' · ' + w.note : ''), -w.amount); });
+    (state.withdrawals || []).forEach(function (w) { add(w.date, 'retirada', 'Retirada' + (w.note ? ' · ' + w.note : ''), -w.amount, w.method, { t: 'wd', id: w.id }); });
     // na mesma data: entradas antes das saídas, para o saldo nunca parecer negativo à toa
     rows.sort(function (a, b) { return a.date < b.date ? -1 : a.date > b.date ? 1 : (b.amount > 0) - (a.amount > 0) || a.seq - b.seq; });
     var bal = 0;
     rows.forEach(function (r) { bal = round2(bal + r.amount); r.balance = bal; });
     return { rows: rows, balance: bal };
+  }
+
+  /* define Pix/dinheiro num lançamento do caixa (ref vem de cashLedger). Retorna true se alterou. */
+  function setMethod(state, ref, method) {
+    if (!ref || !METHODS[method]) return false;
+    var o = null;
+    if (ref.t === 'pay') { var s = byId(state.sales, ref.sale), p = s && (s.parcels || []).filter(function (q) { return q.id === ref.parcel; })[0]; o = p && p.pays && p.pays[ref.i]; }
+    else if (ref.t === 'ct') o = byId(state.contributions, ref.id);
+    else if (ref.t === 'pu') o = byId(state.purchases, ref.id);
+    else if (ref.t === 'bp') { var b = byId(state.payables, ref.id); o = b && b.pays && b.pays[ref.i]; }
+    else if (ref.t === 'ex') o = byId(state.expenses, ref.id);
+    else if (ref.t === 'wd') o = byId(state.withdrawals, ref.id);
+    if (!o) return false; o.method = method; return true;
   }
 
   /* despesas no período: total, por categoria, e quanto saiu do caixa */
@@ -1673,7 +1686,7 @@
     replenish: replenish, lastSupplier: lastSupplier,
     recebido: recebido, aberto: aberto, isOpen: isOpen, isOverdue: isOverdue, allParcels: allParcels,
     customerBalance: customerBalance, lateSummary: lateSummary, receiveForCustomer: receiveForCustomer,
-    receiveParcel: receiveParcel, billPaid: billPaid, billOpen: billOpen, billIsOpen: billIsOpen, payBill: payBill, payBillSplit: payBillSplit, undoBill: undoBill, billStatus: billStatus, payablesSummary: payablesSummary, cashflow: cashflow, cashLedger: cashLedger, cashByMethod: cashByMethod, ownerCapital: ownerCapital, expensesSummary: expensesSummary, EXPENSE_CATS: EXPENSE_CATS, purchaseTotal: purchaseTotal, shoppingPlan: shoppingPlan, paysOf: paysOf, splitPay: splitPay, methodName: methodName, METHODS: METHODS, undoParcel: undoParcel, parcelStatus: parcelStatus, buildParcels: buildParcels,
+    receiveParcel: receiveParcel, billPaid: billPaid, billOpen: billOpen, billIsOpen: billIsOpen, payBill: payBill, payBillSplit: payBillSplit, undoBill: undoBill, billStatus: billStatus, payablesSummary: payablesSummary, cashflow: cashflow, cashLedger: cashLedger, cashByMethod: cashByMethod, setMethod: setMethod, ownerCapital: ownerCapital, expensesSummary: expensesSummary, EXPENSE_CATS: EXPENSE_CATS, purchaseTotal: purchaseTotal, shoppingPlan: shoppingPlan, paysOf: paysOf, splitPay: splitPay, methodName: methodName, METHODS: METHODS, undoParcel: undoParcel, parcelStatus: parcelStatus, buildParcels: buildParcels,
     isRice: isRice, GROUPS: GROUPS, groupMembers: groupMembers, groupReq: groupReq, groupKeys: groupKeys, groupTotal: groupTotal, groupUnit: groupUnit, detectGroup: detectGroup, setGroupMode: setGroupMode, buildSaleItems: buildSaleItems, diffMods: diffMods, checkSale: checkSale, makeSale: makeSale,
     saleTotal: saleTotal, saleProfit: saleProfit, cash: cash, monthlyFlow: monthlyFlow, nextParcels: nextParcels,
     receiptPdf: receiptPdf, listPdf: listPdf, receiptTitle: receiptTitle, receiptLabel: receiptLabel, receiptRows: receiptRows, parseDoc: parseDoc, editSale: editSale, changeSaleItems: changeSaleItems, investmentReturn: investmentReturn, dueSoon: dueSoon, chargeAllText: chargeAllText, chargeText: chargeText, DEFAULT_CHARGE_MSG: DEFAULT_CHARGE_MSG, saveCount: saveCount, saleCounted: saleCounted, baselines: baselines, STANDARD: STANDARD, planStandard: planStandard, applyStandard: applyStandard, replanOpen: replanOpen, saleReceipt: saleReceipt, baixaReceipt: baixaReceipt, receiptText: receiptText, parcelLabels: parcelLabels,

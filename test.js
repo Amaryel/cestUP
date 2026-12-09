@@ -268,6 +268,9 @@ eq('migração idempotente', JSON.stringify(E.migrate(JSON.parse(JSON.stringify(
   qm.purchases[0].paidFrom = undefined; delete qm.purchases[0].paidFrom; qm.purchases[0].method = 'dinheiro'; qm.contributions.push({ id: 'k', date: '2026-11-12', amount: 30, note: '', method: 'dinheiro' });
   const bq = E.cashByMethod(E.migrate(JSON.parse(JSON.stringify(qm))), hoje);
   eq('Pix 170; dinheiro 30 de suprimento - 50 da compra', [bq.pix.balance, bq.dinheiro.balance, bq.outro.balance, bq.balance], [170, -20, 0, 150]);
+  { const z = E.migrate(JSON.parse(JSON.stringify(qm))); delete z.purchases[0].method; const rr = E.cashLedger(z, hoje).rows.filter(r => r.ref && !r.method);
+    eq('lançamentos sem forma aparecem para definir', rr.length >= 1 && rr.some(r => r.kind === 'compra'), true);
+    const cp = rr.filter(r => r.kind === 'compra')[0]; eq('define forma da compra', E.setMethod(z, cp.ref, 'pix') && z.purchases[0].method === 'pix' && E.cashByMethod(z, hoje).balance === E.cashflow(z, null, null, hoje).balance, true); }
   const dbx = E.dashboard(m, 'mes', hoje);
   eq('painel: lucro líquido = lucro bruto - despesas', [dbx.cur.expenses.total, dbx.cur.net], [150, E.round2(dbx.cur.profit - 150)]);
   eq('migração: despesa inválida some, categoria desconhecida vira Outros', E.migrate({ v: 1, state: { expenses: [{ id: 'a', date: '2026-11-01', amount: 10, cat: 'zzz' }, { id: 'b', amount: 0 }] } }).expenses.map(x => x.cat), ['Outros']);

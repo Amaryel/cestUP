@@ -1959,6 +1959,17 @@
     return h + '</section>';
   }
 
+  /* lançamentos do caixa sem Pix/dinheiro, para definir um a um */
+  function noMethodHTML(hoje) {
+    var rows = E.cashLedger(S, hoje).rows.filter(function (r) { return r.ref && !r.method; });
+    if (!rows.length) return '';
+    var shown = rows.slice().reverse().slice(0, 40);
+    return '<section class="card"><h2>Definir Pix ou dinheiro</h2><p class="sub"><small>' + rows.length + ' ' + plural(rows.length, 'lançamento está', 'lançamentos estão') + ' sem forma de pagamento e por isso ' + plural(rows.length, 'não entra', 'não entram') + ' no saldo de Pix nem no de dinheiro. Escolha a forma de cada um; o total do caixa não muda.</small></p><div class="list">' + shown.map(function (r) {
+      return '<div class="item"><div class="head"><b>' + esc(r.label) + '</b><b style="color:' + (r.amount < 0 ? 'var(--bad)' : 'var(--ok)') + '">' + (r.amount < 0 ? '− ' : '+ ') + E.money(Math.abs(r.amount)) + '</b></div><small>' + E.fdate(r.date) + '</small>' +
+        '<div class="actions">' + [['pix', 'Pix'], ['dinheiro', 'Dinheiro']].map(function (m) { return '<button type="button" class="btn small ghost" data-act="set-method" data-ref="' + esc(JSON.stringify(r.ref)) + '" data-m="' + m[0] + '">' + m[1] + '</button>'; }).join('') + '</div></div>';
+    }).join('') + '</div>' + (rows.length > shown.length ? '<p class="sub"><small>Mostrando os ' + shown.length + ' mais recentes. Ao definir estes, os próximos aparecem.</small></p>' : '') + '</section>';
+  }
+
   /* Conferência do caixa: entradas − saídas = saldo, mais o extrato dia a dia com o saldo corrente */
   function cashRecHTML(hoje) {
     var cf = E.cashflow(S, null, null, hoje), lg = E.cashLedger(S, hoje), ok = Math.abs(lg.balance - cf.balance) < 0.005 && Math.abs(cf.entradas - cf.saidas - cf.balance) < 0.005;
@@ -1968,6 +1979,7 @@
       '<div class="cf-row"><span><b>Total em caixa</b></span><b>' + E.money(bm.balance) + '</b></div></div>' +
       '<p class="sub"><small>' + ((bm.outro.in || bm.outro.out) ? 'Lançamentos antigos sem Pix/dinheiro ficam em "Sem forma informada". Edite-os ou informe a forma nos próximos para o saldo de cada um fechar. ' : '') + 'Suprimento do bolso entra e sai no mesmo ato e não muda o saldo.</small></p>' +
       '<div class="actions"><button type="button" class="btn small" data-act="ct-focus">+ Lançar suprimento</button></div></section>' +
+      noMethodHTML(hoje) +
       '<section class="card"><h2>Conferência do caixa</h2><div class="cf-list">' +
       line('Recebido das vendas', cf.received, '+ ') + line('Suprimentos <small>(seu dinheiro: lançado e pago do bolso)</small>', cf.supply, '+ ') +
       '<div class="cf-row"><span><b>Entrou</b></span><b>' + E.money(cf.entradas) + '</b></div>' +
@@ -2946,7 +2958,12 @@
     if (act === 'conf-clear') { var cc = confState(); cc.counts = {}; cc.skip = {}; confSave(); return render(); }
     if (act === 'conf-new') { ui.conf = null; confState(); return render(); }
     if (act === 'est-view') { ui.ev = b.dataset.v; return render(); }
-    if (act === 'tree-toggle' && window.matchMedia && window.matchMedia('(min-width: 900px)').matches) { var m0 = MENU.filter(function (x) { return x.k === b.dataset.k; })[0]; if (m0) { var f0 = m0.items.filter(treeOn)[0] || m0.items[0]; return go(f0[1], f0[2]); } }
+    if (act === 'tree-toggle' && window.matchMedia && window.matchMedia('(min-width: 900px)').matches) {
+      var m0 = MENU.filter(function (x) { return x.k === b.dataset.k; })[0]; ui.treeOpen = ui.treeOpen || {};
+      if (m0) { var o0 = ui.treeOpen[m0.k] != null ? ui.treeOpen[m0.k] : m0.items.some(treeOn);
+        if (o0) { ui.treeOpen[m0.k] = false; return render(); }
+        ui.treeOpen[m0.k] = true; var f0 = m0.items.filter(treeOn)[0] || m0.items[0]; return go(f0[1], f0[2]); }
+    }
     if (act === 'tree-toggle') { ui.treeOpen = ui.treeOpen || {}; var tk = b.dataset.k, cur = ui.treeOpen[tk]; if (cur == null) { var mm = MENU.filter(function (x) { return x.k === tk; })[0]; cur = !!(mm && mm.items.some(treeOn)); } ui.treeOpen[tk] = !cur; return render(); }
     if (act === 'rep-view') { ui.rv = b.dataset.v; return render(); }
     if (act === 'save-repl') return saveRepl(b.dataset.kind);
@@ -2989,6 +3006,7 @@
     if (act === 'pay-from') { if (ui.payDlg) { ui.payDlg.from = b.dataset.m; renderPay(); } return; }
     if (act === 'pay-bill') { var bl = E.byId(S.payables, b.dataset.id); if (bl) openPay({ kind: 'bill', billId: bl.id, total: E.billOpen(bl), title: bl.desc }); return; }
     if (act === 'undo-bill') { var bu = E.byId(S.payables, b.dataset.id); if (bu) { E.undoBill(bu); toast('Pagamento desfeito.'); commit(); } return; }
+    if (act === 'set-method') { var rf; try { rf = JSON.parse(b.dataset.ref); } catch (x) { rf = null; } if (E.setMethod(S, rf, b.dataset.m)) { toast('Marcado como ' + E.methodName(b.dataset.m) + '.'); commit(); } return; }
     if (act === 'ct-focus') { var cf0 = $('#k-amount'); if (cf0) { cf0.scrollIntoView({ block: 'center' }); cf0.focus(); } return; }
     if (act === 'purch-from') { var pf = E.byId(S.purchases, b.dataset.id); if (pf) { if (pf.paidFrom === 'pessoal') delete pf.paidFrom; else pf.paidFrom = 'pessoal'; toast(pf.paidFrom === 'pessoal' ? 'Compra marcada como paga do seu bolso.' : 'Compra marcada como paga do caixa da feira.'); commit(); } return; }
     if (act === 'purch-bulk') {

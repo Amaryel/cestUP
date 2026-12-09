@@ -2310,35 +2310,48 @@ body[data-tab=clientes] .grid.two .big { font-size: 1.5rem; }
   function cashLedger(state, hoje) {
     hoje = hoje || today();
     var rows = [], seq = 0;
-    function add(date, kind, label, amount) { rows.push({ date: date, kind: kind, label: label, amount: round2(amount), seq: seq++ }); }
+    function add(date, kind, label, amount, method, ref) { var r = { date: date, kind: kind, label: label, amount: round2(amount), seq: seq++ }; if (ref) { r.method = METHODS[method] ? method : ''; r.ref = ref; } rows.push(r); }
     allParcels(state).forEach(function (r) {
       var nm = r.sale && (r.sale.customerName || r.sale.customer || r.sale.cliente || r.sale.name) || '';
-      paysOf(r.sale, r.parcel, hoje).forEach(function (x) { add(x.date, 'recebido', 'Recebimento' + (nm ? ' · ' + nm : ''), x.amount); });
+      paysOf(r.sale, r.parcel, hoje).forEach(function (x, i) { add(x.date, 'recebido', 'Recebimento' + (nm ? ' · ' + nm : ''), x.amount, x.method, x.est ? null : { t: 'pay', sale: r.sale.id, parcel: r.parcel.id, i: i }); });
     });
-    (state.contributions || []).forEach(function (w) { add(w.date, 'suprimento', 'Suprimento' + (w.note ? ' · ' + w.note : ''), w.amount); });
+    (state.contributions || []).forEach(function (w) { add(w.date, 'suprimento', 'Suprimento' + (w.note ? ' · ' + w.note : ''), w.amount, w.method, { t: 'ct', id: w.id }); });
     (state.purchases || []).forEach(function (pu) {
       if (pu.payableId) return;
       var t = purchaseTotal(pu);
       if (pu.paidFrom === 'pessoal') add(pu.date, 'suprimento', 'Suprimento · compra paga do bolso', t);
       var sp = (state.suppliers || []).filter(function (q) { return q.id === pu.supplierId; })[0];
-      add(pu.date, 'compra', 'Compra' + (sp ? ' · ' + sp.name : ''), -t);
+      add(pu.date, 'compra', 'Compra' + (sp ? ' · ' + sp.name : ''), -t, pu.method, pu.paidFrom === 'pessoal' ? null : { t: 'pu', id: pu.id });
     });
     (state.payables || []).forEach(function (b) {
-      (b.pays || []).forEach(function (x) {
+      (b.pays || []).forEach(function (x, i) {
         if (x.from === 'pessoal') add(x.date, 'suprimento', 'Suprimento · conta paga do bolso', x.amount);
-        add(x.date, b.purchaseId ? 'compra' : 'conta', (b.purchaseId ? 'Compra a prazo' : 'Conta') + (b.desc ? ' · ' + b.desc : ''), -x.amount);
+        add(x.date, b.purchaseId ? 'compra' : 'conta', (b.purchaseId ? 'Compra a prazo' : 'Conta') + (b.desc ? ' · ' + b.desc : ''), -x.amount, x.method, x.from === 'pessoal' ? null : { t: 'bp', id: b.id, i: i });
       });
     });
     (state.expenses || []).forEach(function (x) {
       if (x.from === 'pessoal') add(x.date, 'suprimento', 'Suprimento · despesa paga do bolso', x.amount);
-      add(x.date, 'despesa', 'Despesa' + (x.desc || x.note ? ' · ' + (x.desc || x.note) : ''), -x.amount);
+      add(x.date, 'despesa', 'Despesa' + (x.desc || x.note ? ' · ' + (x.desc || x.note) : ''), -x.amount, x.method, x.from === 'pessoal' ? null : { t: 'ex', id: x.id });
     });
-    (state.withdrawals || []).forEach(function (w) { add(w.date, 'retirada', 'Retirada' + (w.note ? ' · ' + w.note : ''), -w.amount); });
+    (state.withdrawals || []).forEach(function (w) { add(w.date, 'retirada', 'Retirada' + (w.note ? ' · ' + w.note : ''), -w.amount, w.method, { t: 'wd', id: w.id }); });
     // na mesma data: entradas antes das saídas, para o saldo nunca parecer negativo à toa
     rows.sort(function (a, b) { return a.date < b.date ? -1 : a.date > b.date ? 1 : (b.amount > 0) - (a.amount > 0) || a.seq - b.seq; });
     var bal = 0;
     rows.forEach(function (r) { bal = round2(bal + r.amount); r.balance = bal; });
     return { rows: rows, balance: bal };
+  }
+
+  /* define Pix/dinheiro num lançamento do caixa (ref vem de cashLedger). Retorna true se alterou. */
+  function setMethod(state, ref, method) {
+    if (!ref || !METHODS[method]) return false;
+    var o = null;
+    if (ref.t === 'pay') { var s = byId(state.sales, ref.sale), p = s && (s.parcels || []).filter(function (q) { return q.id === ref.parcel; })[0]; o = p && p.pays && p.pays[ref.i]; }
+    else if (ref.t === 'ct') o = byId(state.contributions, ref.id);
+    else if (ref.t === 'pu') o = byId(state.purchases, ref.id);
+    else if (ref.t === 'bp') { var b = byId(state.payables, ref.id); o = b && b.pays && b.pays[ref.i]; }
+    else if (ref.t === 'ex') o = byId(state.expenses, ref.id);
+    else if (ref.t === 'wd') o = byId(state.withdrawals, ref.id);
+    if (!o) return false; o.method = method; return true;
   }
 
   /* despesas no período: total, por categoria, e quanto saiu do caixa */
@@ -2767,7 +2780,7 @@ body[data-tab=clientes] .grid.two .big { font-size: 1.5rem; }
     replenish: replenish, lastSupplier: lastSupplier,
     recebido: recebido, aberto: aberto, isOpen: isOpen, isOverdue: isOverdue, allParcels: allParcels,
     customerBalance: customerBalance, lateSummary: lateSummary, receiveForCustomer: receiveForCustomer,
-    receiveParcel: receiveParcel, billPaid: billPaid, billOpen: billOpen, billIsOpen: billIsOpen, payBill: payBill, payBillSplit: payBillSplit, undoBill: undoBill, billStatus: billStatus, payablesSummary: payablesSummary, cashflow: cashflow, cashLedger: cashLedger, cashByMethod: cashByMethod, ownerCapital: ownerCapital, expensesSummary: expensesSummary, EXPENSE_CATS: EXPENSE_CATS, purchaseTotal: purchaseTotal, shoppingPlan: shoppingPlan, paysOf: paysOf, splitPay: splitPay, methodName: methodName, METHODS: METHODS, undoParcel: undoParcel, parcelStatus: parcelStatus, buildParcels: buildParcels,
+    receiveParcel: receiveParcel, billPaid: billPaid, billOpen: billOpen, billIsOpen: billIsOpen, payBill: payBill, payBillSplit: payBillSplit, undoBill: undoBill, billStatus: billStatus, payablesSummary: payablesSummary, cashflow: cashflow, cashLedger: cashLedger, cashByMethod: cashByMethod, setMethod: setMethod, ownerCapital: ownerCapital, expensesSummary: expensesSummary, EXPENSE_CATS: EXPENSE_CATS, purchaseTotal: purchaseTotal, shoppingPlan: shoppingPlan, paysOf: paysOf, splitPay: splitPay, methodName: methodName, METHODS: METHODS, undoParcel: undoParcel, parcelStatus: parcelStatus, buildParcels: buildParcels,
     isRice: isRice, GROUPS: GROUPS, groupMembers: groupMembers, groupReq: groupReq, groupKeys: groupKeys, groupTotal: groupTotal, groupUnit: groupUnit, detectGroup: detectGroup, setGroupMode: setGroupMode, buildSaleItems: buildSaleItems, diffMods: diffMods, checkSale: checkSale, makeSale: makeSale,
     saleTotal: saleTotal, saleProfit: saleProfit, cash: cash, monthlyFlow: monthlyFlow, nextParcels: nextParcels,
     receiptPdf: receiptPdf, listPdf: listPdf, receiptTitle: receiptTitle, receiptLabel: receiptLabel, receiptRows: receiptRows, parseDoc: parseDoc, editSale: editSale, changeSaleItems: changeSaleItems, investmentReturn: investmentReturn, dueSoon: dueSoon, chargeAllText: chargeAllText, chargeText: chargeText, DEFAULT_CHARGE_MSG: DEFAULT_CHARGE_MSG, saveCount: saveCount, saleCounted: saleCounted, baselines: baselines, STANDARD: STANDARD, planStandard: planStandard, applyStandard: applyStandard, replanOpen: replanOpen, saleReceipt: saleReceipt, baixaReceipt: baixaReceipt, receiptText: receiptText, parcelLabels: parcelLabels,
@@ -5025,6 +5038,17 @@ body[data-tab=clientes] .grid.two .big { font-size: 1.5rem; }
     return h + '</section>';
   }
 
+  /* lançamentos do caixa sem Pix/dinheiro, para definir um a um */
+  function noMethodHTML(hoje) {
+    var rows = E.cashLedger(S, hoje).rows.filter(function (r) { return r.ref && !r.method; });
+    if (!rows.length) return '';
+    var shown = rows.slice().reverse().slice(0, 40);
+    return '<section class="card"><h2>Definir Pix ou dinheiro</h2><p class="sub"><small>' + rows.length + ' ' + plural(rows.length, 'lançamento está', 'lançamentos estão') + ' sem forma de pagamento e por isso ' + plural(rows.length, 'não entra', 'não entram') + ' no saldo de Pix nem no de dinheiro. Escolha a forma de cada um; o total do caixa não muda.</small></p><div class="list">' + shown.map(function (r) {
+      return '<div class="item"><div class="head"><b>' + esc(r.label) + '</b><b style="color:' + (r.amount < 0 ? 'var(--bad)' : 'var(--ok)') + '">' + (r.amount < 0 ? '− ' : '+ ') + E.money(Math.abs(r.amount)) + '</b></div><small>' + E.fdate(r.date) + '</small>' +
+        '<div class="actions">' + [['pix', 'Pix'], ['dinheiro', 'Dinheiro']].map(function (m) { return '<button type="button" class="btn small ghost" data-act="set-method" data-ref="' + esc(JSON.stringify(r.ref)) + '" data-m="' + m[0] + '">' + m[1] + '</button>'; }).join('') + '</div></div>';
+    }).join('') + '</div>' + (rows.length > shown.length ? '<p class="sub"><small>Mostrando os ' + shown.length + ' mais recentes. Ao definir estes, os próximos aparecem.</small></p>' : '') + '</section>';
+  }
+
   /* Conferência do caixa: entradas − saídas = saldo, mais o extrato dia a dia com o saldo corrente */
   function cashRecHTML(hoje) {
     var cf = E.cashflow(S, null, null, hoje), lg = E.cashLedger(S, hoje), ok = Math.abs(lg.balance - cf.balance) < 0.005 && Math.abs(cf.entradas - cf.saidas - cf.balance) < 0.005;
@@ -5034,6 +5058,7 @@ body[data-tab=clientes] .grid.two .big { font-size: 1.5rem; }
       '<div class="cf-row"><span><b>Total em caixa</b></span><b>' + E.money(bm.balance) + '</b></div></div>' +
       '<p class="sub"><small>' + ((bm.outro.in || bm.outro.out) ? 'Lançamentos antigos sem Pix/dinheiro ficam em "Sem forma informada". Edite-os ou informe a forma nos próximos para o saldo de cada um fechar. ' : '') + 'Suprimento do bolso entra e sai no mesmo ato e não muda o saldo.</small></p>' +
       '<div class="actions"><button type="button" class="btn small" data-act="ct-focus">+ Lançar suprimento</button></div></section>' +
+      noMethodHTML(hoje) +
       '<section class="card"><h2>Conferência do caixa</h2><div class="cf-list">' +
       line('Recebido das vendas', cf.received, '+ ') + line('Suprimentos <small>(seu dinheiro: lançado e pago do bolso)</small>', cf.supply, '+ ') +
       '<div class="cf-row"><span><b>Entrou</b></span><b>' + E.money(cf.entradas) + '</b></div>' +
@@ -6012,7 +6037,12 @@ body[data-tab=clientes] .grid.two .big { font-size: 1.5rem; }
     if (act === 'conf-clear') { var cc = confState(); cc.counts = {}; cc.skip = {}; confSave(); return render(); }
     if (act === 'conf-new') { ui.conf = null; confState(); return render(); }
     if (act === 'est-view') { ui.ev = b.dataset.v; return render(); }
-    if (act === 'tree-toggle' && window.matchMedia && window.matchMedia('(min-width: 900px)').matches) { var m0 = MENU.filter(function (x) { return x.k === b.dataset.k; })[0]; if (m0) { var f0 = m0.items.filter(treeOn)[0] || m0.items[0]; return go(f0[1], f0[2]); } }
+    if (act === 'tree-toggle' && window.matchMedia && window.matchMedia('(min-width: 900px)').matches) {
+      var m0 = MENU.filter(function (x) { return x.k === b.dataset.k; })[0]; ui.treeOpen = ui.treeOpen || {};
+      if (m0) { var o0 = ui.treeOpen[m0.k] != null ? ui.treeOpen[m0.k] : m0.items.some(treeOn);
+        if (o0) { ui.treeOpen[m0.k] = false; return render(); }
+        ui.treeOpen[m0.k] = true; var f0 = m0.items.filter(treeOn)[0] || m0.items[0]; return go(f0[1], f0[2]); }
+    }
     if (act === 'tree-toggle') { ui.treeOpen = ui.treeOpen || {}; var tk = b.dataset.k, cur = ui.treeOpen[tk]; if (cur == null) { var mm = MENU.filter(function (x) { return x.k === tk; })[0]; cur = !!(mm && mm.items.some(treeOn)); } ui.treeOpen[tk] = !cur; return render(); }
     if (act === 'rep-view') { ui.rv = b.dataset.v; return render(); }
     if (act === 'save-repl') return saveRepl(b.dataset.kind);
@@ -6055,6 +6085,7 @@ body[data-tab=clientes] .grid.two .big { font-size: 1.5rem; }
     if (act === 'pay-from') { if (ui.payDlg) { ui.payDlg.from = b.dataset.m; renderPay(); } return; }
     if (act === 'pay-bill') { var bl = E.byId(S.payables, b.dataset.id); if (bl) openPay({ kind: 'bill', billId: bl.id, total: E.billOpen(bl), title: bl.desc }); return; }
     if (act === 'undo-bill') { var bu = E.byId(S.payables, b.dataset.id); if (bu) { E.undoBill(bu); toast('Pagamento desfeito.'); commit(); } return; }
+    if (act === 'set-method') { var rf; try { rf = JSON.parse(b.dataset.ref); } catch (x) { rf = null; } if (E.setMethod(S, rf, b.dataset.m)) { toast('Marcado como ' + E.methodName(b.dataset.m) + '.'); commit(); } return; }
     if (act === 'ct-focus') { var cf0 = $('#k-amount'); if (cf0) { cf0.scrollIntoView({ block: 'center' }); cf0.focus(); } return; }
     if (act === 'purch-from') { var pf = E.byId(S.purchases, b.dataset.id); if (pf) { if (pf.paidFrom === 'pessoal') delete pf.paidFrom; else pf.paidFrom = 'pessoal'; toast(pf.paidFrom === 'pessoal' ? 'Compra marcada como paga do seu bolso.' : 'Compra marcada como paga do caixa da feira.'); commit(); } return; }
     if (act === 'purch-bulk') {
