@@ -806,5 +806,6 @@ eq('migração idempotente', JSON.stringify(E.migrate(JSON.parse(JSON.stringify(
   const sl = w6.sales.find(s => s.customerId === cu.id); sl.parcels = [{ id: 'z1', amount: 100, due: '2027-01-05', received: 0, paid: false }];
   eq('reagendar leva parcelas em aberto ao dia preferido sem antecipar', [E.rescheduleToPayDay(w6, cu.id), sl.parcels[0].due, E.rescheduleToPayDay(w6, cu.id)], [1, '2027-01-20', 0]);
 }
+eq('migração preserva campos desconhecidos (versão mais nova do app)', E.migrate({ v: 1, state: { futuro: [{ a: 1 }] } }).futuro, [{ a: 1 }]);
 console.log(fails ? '\n' + fails + ' FALHA(S)' : '\nTODOS OS TESTES PASSARAM');
 process.exit(fails ? 1 : 0);

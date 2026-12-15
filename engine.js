@@ -280,6 +280,8 @@
     out.v = 1;
     delete out.v;
     out.customers.forEach(function (c) { c.brands = c.brands || {}; c.payDay = c.payDay || 0; });
+    // campos que esta versão não conhece (de uma versão mais nova do app) passam intactos, para nunca se perderem na sincronização
+    Object.keys(st).forEach(function (k) { if (!(k in out) && k !== 'v') out[k] = st[k]; });
     return out;
   }
 
