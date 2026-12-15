@@ -1142,17 +1142,18 @@ button.zr.link:hover, button.cf-row.link:hover { background: var(--surface2); }
 .pdv-obs input { min-height: 44px; }
 .obs { color: var(--muted); font-weight: 500; }
 
-/* painel enxuto: três números, um só destaque de cor (vermelho para o que pede atenção) */
+/* painel enxuto: quatro números nas cores do tema (claro/escuro); vermelho só no que pede atenção */
 .pn { display: grid; gap: 16px; }
-.pn-kpis { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
-@media (min-width: 640px) { .pn-kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
-.pk { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; text-align: left; min-height: 112px; padding: 16px 18px; background: #fff; color: #1f2937; border: 1px solid #e3e8ee; border-radius: 6px; cursor: pointer; font: inherit; }
-.pk:hover { background: #f8fafc; }
-.pk .pk-l { font-size: .8rem; font-weight: 600; color: #6b7785; }
-.pk b { font-size: 1.9rem; font-weight: 600; line-height: 1.15; font-variant-numeric: tabular-nums; letter-spacing: -.01em; }
-.pk small { font-size: .84rem; color: #6b7785; }
-.pk.bad b { color: #b42318; }
-.pk.bad small { color: #b42318; }
+.pn-kpis { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
+@media (min-width: 640px) { .pn-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (min-width: 1100px) { .pn-kpis { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+.pk { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; text-align: left; min-height: 96px; padding: 14px 18px; background: var(--surface); color: var(--text); border: 1px solid var(--line); border-radius: 8px; cursor: pointer; font: inherit; }
+.pk:hover { background: var(--surface2); }
+.pk .pk-l { font-size: .85rem; font-weight: 600; color: var(--muted); }
+.pk b { font-size: 1.9rem; font-weight: 700; line-height: 1.15; font-variant-numeric: tabular-nums; letter-spacing: -.01em; color: var(--text); }
+.pk small { font-size: .88rem; color: var(--muted); }
+.pk.bad { border-color: var(--bad); }
+.pk.bad b, .pk.bad small { color: var(--bad); }
 
 </style>
 </head>
@@ -3878,11 +3879,12 @@ button.zr.link:hover, button.cf-row.link:hover { background: var(--surface2); }
   /* painel no estilo de sistema de estoque: atividade, resumo, detalhes do estoque */
   /* painel enxuto: só o que se confere de relance — parcelas a receber, em atraso e cestas prontas para vender */
   function painelKpiHTML(d) {
-    var hoje = E.today(), open = 0, openN = 0, late = E.lateSummary(S, hoje);
+    var hoje = E.today(), open = 0, openN = 0, late = E.lateSummary(S, hoje), saldo = E.cashflow(S, null, null, hoje).balance;
     E.allParcels(S).forEach(function (r) { if (E.isOpen(r.parcel)) { openN++; open = E.round2(open + E.aberto(r.parcel)); } });
     var st = E.statusOf(d.total, S.settings), lim = (d.limiting || []).map(function (g) { return g.name; }).slice(0, 2).join(', ');
     var k = function (cls, label, big, sub, attrs) { return '<button type="button" class="pk ' + cls + '" data-act="go" ' + attrs + '><span class="pk-l">' + label + '</span><b>' + big + '</b><small>' + sub + '</small></button>'; };
     return '<div class="pn-kpis">' +
+      k(saldo < 0 ? 'bad' : '', 'Saldo em caixa', E.money(saldo), saldo < 0 ? 'caixa negativo' : 'dinheiro disponível agora', 'data-tab="contas" data-sub="caixa"') +
       k('', 'A receber', E.money(open), openN + ' ' + plural(openN, 'parcela em aberto', 'parcelas em aberto'), 'data-tab="contas" data-sub="receber"') +
       k(late.count ? 'bad' : '', 'Em atraso', E.money(late.sum), late.count ? late.count + ' ' + plural(late.count, 'parcela atrasada', 'parcelas atrasadas') : 'Nada em atraso', 'data-tab="contas" data-sub="receber"') +
       k(st === 'urgent' ? 'bad' : '', 'Cestas prontas', fin(d.total), d.total > 0 ? 'para vender agora' : (lim ? 'falta: ' + esc(lim) : 'sem estoque para montar'), 'data-tab="estoque" data-sub="pos"') + '</div>';

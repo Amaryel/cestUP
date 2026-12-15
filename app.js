@@ -559,11 +559,12 @@
   /* painel no estilo de sistema de estoque: atividade, resumo, detalhes do estoque */
   /* painel enxuto: só o que se confere de relance — parcelas a receber, em atraso e cestas prontas para vender */
   function painelKpiHTML(d) {
-    var hoje = E.today(), open = 0, openN = 0, late = E.lateSummary(S, hoje);
+    var hoje = E.today(), open = 0, openN = 0, late = E.lateSummary(S, hoje), saldo = E.cashflow(S, null, null, hoje).balance;
     E.allParcels(S).forEach(function (r) { if (E.isOpen(r.parcel)) { openN++; open = E.round2(open + E.aberto(r.parcel)); } });
     var st = E.statusOf(d.total, S.settings), lim = (d.limiting || []).map(function (g) { return g.name; }).slice(0, 2).join(', ');
     var k = function (cls, label, big, sub, attrs) { return '<button type="button" class="pk ' + cls + '" data-act="go" ' + attrs + '><span class="pk-l">' + label + '</span><b>' + big + '</b><small>' + sub + '</small></button>'; };
     return '<div class="pn-kpis">' +
+      k(saldo < 0 ? 'bad' : '', 'Saldo em caixa', E.money(saldo), saldo < 0 ? 'caixa negativo' : 'dinheiro disponível agora', 'data-tab="contas" data-sub="caixa"') +
       k('', 'A receber', E.money(open), openN + ' ' + plural(openN, 'parcela em aberto', 'parcelas em aberto'), 'data-tab="contas" data-sub="receber"') +
       k(late.count ? 'bad' : '', 'Em atraso', E.money(late.sum), late.count ? late.count + ' ' + plural(late.count, 'parcela atrasada', 'parcelas atrasadas') : 'Nada em atraso', 'data-tab="contas" data-sub="receber"') +
       k(st === 'urgent' ? 'bad' : '', 'Cestas prontas', fin(d.total), d.total > 0 ? 'para vender agora' : (lim ? 'falta: ' + esc(lim) : 'sem estoque para montar'), 'data-tab="estoque" data-sub="pos"') + '</div>';

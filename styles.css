@@ -1122,14 +1122,15 @@ button.zr.link:hover, button.cf-row.link:hover { background: var(--surface2); }
 .pdv-obs input { min-height: 44px; }
 .obs { color: var(--muted); font-weight: 500; }
 
-/* painel enxuto: três números, um só destaque de cor (vermelho para o que pede atenção) */
+/* painel enxuto: quatro números nas cores do tema (claro/escuro); vermelho só no que pede atenção */
 .pn { display: grid; gap: 16px; }
-.pn-kpis { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
-@media (min-width: 640px) { .pn-kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
-.pk { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; text-align: left; min-height: 112px; padding: 16px 18px; background: #fff; color: #1f2937; border: 1px solid #e3e8ee; border-radius: 6px; cursor: pointer; font: inherit; }
-.pk:hover { background: #f8fafc; }
-.pk .pk-l { font-size: .8rem; font-weight: 600; color: #6b7785; }
-.pk b { font-size: 1.9rem; font-weight: 600; line-height: 1.15; font-variant-numeric: tabular-nums; letter-spacing: -.01em; }
-.pk small { font-size: .84rem; color: #6b7785; }
-.pk.bad b { color: #b42318; }
-.pk.bad small { color: #b42318; }
+.pn-kpis { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
+@media (min-width: 640px) { .pn-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (min-width: 1100px) { .pn-kpis { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+.pk { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; text-align: left; min-height: 96px; padding: 14px 18px; background: var(--surface); color: var(--text); border: 1px solid var(--line); border-radius: 8px; cursor: pointer; font: inherit; }
+.pk:hover { background: var(--surface2); }
+.pk .pk-l { font-size: .85rem; font-weight: 600; color: var(--muted); }
+.pk b { font-size: 1.9rem; font-weight: 700; line-height: 1.15; font-variant-numeric: tabular-nums; letter-spacing: -.01em; color: var(--text); }
+.pk small { font-size: .88rem; color: var(--muted); }
+.pk.bad { border-color: var(--bad); }
+.pk.bad b, .pk.bad small { color: var(--bad); }
