@@ -813,6 +813,27 @@
     return new File([bytes], E.receiptTitle(r) + ' ' + r.number + '.pdf', { type: 'application/pdf' });
   }
   /* busca a versão nova na internet (limpando o cache do app) e recarrega; sem internet só recarrega, para não perder o modo offline */
+  /* para comparar aparelhos: a versão do app e o que há de caixa neste aparelho devem ser iguais no celular e no PC */
+  function diagHTML() {
+    var hoje = E.today(), bm = E.cashByMethod(S, hoje), bid = String(window.__BUILD_ID__ || '').indexOf('__') === 0 ? 'local' : (window.__BUILD_ID__ || 'local');
+    return '<div class="line2"><span>Versão do app</span><b>' + esc(bid) + '</b></div>' +
+      '<div class="line2"><span>Dinheiro / Pix</span><b>' + E.money(bm.dinheiro.balance) + ' / ' + E.money(bm.pix.balance) + '</b></div>' +
+      '<div class="line2"><span>Acertos · depósitos</span><b>' + (S.cashFixes || []).length + ' · ' + (S.transfers || []).length + '</b></div>' +
+      '<div class="line2"><span>Vendas · compras · clientes</span><b>' + S.sales.length + ' · ' + S.purchases.length + ' · ' + S.customers.length + '</b></div>';
+  }
+  /* avisa quando existe uma versão mais nova publicada, para os aparelhos não ficarem em versões diferentes */
+  function checkUpdate() {
+    var cur = window.__BUILD_ID__; if (!cur || String(cur).indexOf('__') === 0 || !navigator.onLine || !/^https?:$/.test(location.protocol)) return;
+    fetch('./index.html?v=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : ''; }).then(function (t) {
+      var m = /__BUILD_ID__ = '([a-f0-9]{10})'/.exec(t); if (!m || m[1] === cur) return;
+      var bar = document.getElementById('updBar');
+      if (!bar) { bar = document.createElement('div'); bar.id = 'updBar'; bar.setAttribute('role', 'status'); document.body.appendChild(bar); }
+      bar.innerHTML = '<span>Há uma versão nova do FeiraUP.</span><button type="button" class="btn small" data-act="reload-app">Atualizar agora</button>';
+    }).catch(function () { /* sem rede: tenta na próxima */ });
+  }
+  setTimeout(checkUpdate, 4000);
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) checkUpdate(); });
+  setInterval(checkUpdate, 10 * 60 * 1000);
   function reloadApp(btn) {
     if (btn && btn.classList) btn.classList.add('spin');
     var done = function () { location.reload(); };
@@ -2730,6 +2751,7 @@
     else h += '<section class="card"><h2>Sobre o FeiraUP</h2><p class="sub"><small>Controle de estoque, compras, vendas, parcelas, contas e caixa de cestas básicas. Funciona sem internet: os dados ficam salvos neste aparelho e sincronizam com a nuvem quando você entra na conta.</small></p>' +
       '<div class="line2"><span>Conexão</span><b>' + (navigator.onLine === false ? 'Sem internet' : 'Online') + '</b></div>' +
       '<div class="line2"><span>Dados</span><b>Salvos neste aparelho</b></div>' +
+      diagHTML() +
       '<div class="actions"><button type="button" class="btn ghost" data-act="reload-app">Recarregar o app</button></div></section>';
     return h;
   }

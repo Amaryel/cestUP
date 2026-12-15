@@ -3,7 +3,7 @@ const crypto = require('crypto');
 const dir = __dirname;
 const read = f => fs.readFileSync(dir + '/' + f, 'utf8');
 const logo = '<img src="icons/favicon.svg" alt="" width="40" height="40">';
-const html = `<!doctype html>
+let html = `<!doctype html>
 <html lang="pt-BR">
 <head>
 <meta charset="utf-8">
@@ -62,6 +62,7 @@ ${read('sync.js')}
 <script>
 ${read('app.js')}
 </script>
+<script>window.__BUILD_ID__ = '__APPBUILD__';</script>
 <script>
 if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {
   window.addEventListener('load', function () { navigator.serviceWorker.register('./sw.js').catch(function () {}); });
@@ -70,8 +71,9 @@ if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {
 </body>
 </html>
 `;
-fs.writeFileSync(dir + '/index.html', html);
 const build = crypto.createHash('sha1').update(html).update(read('manifest.webmanifest')).digest('hex').slice(0, 10);
+html = html.replace('__APPBUILD__', build);
+fs.writeFileSync(dir + '/index.html', html);
 fs.writeFileSync(dir + '/sw.js', read('sw.template.js').replace('__BUILD__', build));
 console.log('index.html gerado: ' + Math.round(html.length / 1024) + ' KB | sw.js build ' + build);
 
