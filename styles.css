@@ -1134,3 +1134,8 @@ button.zr.link:hover, button.cf-row.link:hover { background: var(--surface2); }
 .pk small { font-size: .88rem; color: var(--muted); }
 .pk.bad { border-color: var(--bad); }
 .pk.bad b, .pk.bad small { color: var(--bad); }
+
+/* extrato do caixa: linhas que abrem a operação de origem */
+button.cf-row.link { width: 100%; background: transparent; border: 0; border-bottom: 1px solid var(--line); color: inherit; font: inherit; text-align: left; cursor: pointer; min-height: 56px; }
+button.cf-row.link:hover { background: var(--surface2); }
+button.cf-row.link .chev { color: var(--muted); font-style: normal; font-size: 1.3rem; padding-left: 8px; flex: 0 0 auto; }

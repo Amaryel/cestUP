@@ -1364,30 +1364,30 @@
   function cashLedger(state, hoje) {
     hoje = hoje || today();
     var rows = [], seq = 0;
-    function add(date, kind, label, amount, method, ref) { var r = { date: date, kind: kind, label: label, amount: round2(amount), seq: seq++ }; if (ref) { r.method = METHODS[method] ? method : ''; r.ref = ref; } rows.push(r); }
+    function add(date, kind, label, amount, method, ref, to) { var r = { date: date, kind: kind, label: label, amount: round2(amount), seq: seq++ }; if (to) r.to = to; if (ref) { r.method = METHODS[method] ? method : ''; r.ref = ref; } rows.push(r); }
     allParcels(state).forEach(function (r) {
-      var nm = r.sale && (r.sale.customerName || r.sale.customer || r.sale.cliente || r.sale.name) || '';
-      paysOf(r.sale, r.parcel, hoje).forEach(function (x, i) { add(x.date, 'recebido', 'Recebimento' + (nm ? ' · ' + nm : ''), x.amount, x.method, x.est ? null : { t: 'pay', sale: r.sale.id, parcel: r.parcel.id, i: i }); });
+      var cu = r.sale && byId(state.customers, r.sale.customerId), nm = cu ? cu.name : (r.sale && (r.sale.customerName || r.sale.customer) || '');
+      paysOf(r.sale, r.parcel, hoje).forEach(function (x, i) { add(x.date, 'recebido', 'Recebimento' + (nm ? ' · ' + nm : ''), x.amount, x.method, x.est ? null : { t: 'pay', sale: r.sale.id, parcel: r.parcel.id, i: i }, { k: 'sale', id: r.sale.id }); });
     });
-    (state.contributions || []).forEach(function (w) { add(w.date, 'suprimento', 'Suprimento' + (w.note ? ' · ' + w.note : ''), w.amount, w.method, { t: 'ct', id: w.id }); });
+    (state.contributions || []).forEach(function (w) { add(w.date, 'suprimento', 'Suprimento' + (w.note ? ' · ' + w.note : ''), w.amount, w.method, { t: 'ct', id: w.id }, { k: 'ct', id: w.id }); });
     (state.purchases || []).forEach(function (pu) {
       if (pu.payableId) return;
       var t = purchaseTotal(pu);
-      if (pu.paidFrom === 'pessoal') add(pu.date, 'suprimento', 'Suprimento · compra paga do bolso', t);
+      if (pu.paidFrom === 'pessoal') add(pu.date, 'suprimento', 'Suprimento · compra paga do bolso', t, null, null, { k: 'pu', id: pu.id });
       var sp = (state.suppliers || []).filter(function (q) { return q.id === pu.supplierId; })[0];
-      add(pu.date, 'compra', 'Compra' + (sp ? ' · ' + sp.name : ''), -t, pu.method, pu.paidFrom === 'pessoal' ? null : { t: 'pu', id: pu.id });
+      add(pu.date, 'compra', 'Compra' + (sp ? ' · ' + sp.name : ''), -t, pu.method, pu.paidFrom === 'pessoal' ? null : { t: 'pu', id: pu.id }, { k: 'pu', id: pu.id });
     });
     (state.payables || []).forEach(function (b) {
       (b.pays || []).forEach(function (x, i) {
-        if (x.from === 'pessoal') add(x.date, 'suprimento', 'Suprimento · conta paga do bolso', x.amount);
-        add(x.date, b.purchaseId ? 'compra' : 'conta', (b.purchaseId ? 'Compra a prazo' : 'Conta') + (b.desc ? ' · ' + b.desc : ''), -x.amount, x.method, x.from === 'pessoal' ? null : { t: 'bp', id: b.id, i: i });
+        if (x.from === 'pessoal') add(x.date, 'suprimento', 'Suprimento · conta paga do bolso', x.amount, null, null, { k: b.purchaseId ? 'pu' : 'bp', id: b.purchaseId || b.id });
+        add(x.date, b.purchaseId ? 'compra' : 'conta', (b.purchaseId ? 'Compra a prazo' : 'Conta') + (b.desc ? ' · ' + b.desc : ''), -x.amount, x.method, x.from === 'pessoal' ? null : { t: 'bp', id: b.id, i: i }, { k: b.purchaseId ? 'pu' : 'bp', id: b.purchaseId || b.id });
       });
     });
     (state.expenses || []).forEach(function (x) {
-      if (x.from === 'pessoal') add(x.date, 'suprimento', 'Suprimento · despesa paga do bolso', x.amount);
-      add(x.date, 'despesa', 'Despesa' + (x.desc || x.note ? ' · ' + (x.desc || x.note) : ''), -x.amount, x.method, x.from === 'pessoal' ? null : { t: 'ex', id: x.id });
+      if (x.from === 'pessoal') add(x.date, 'suprimento', 'Suprimento · despesa paga do bolso', x.amount, null, null, { k: 'ex', id: x.id });
+      add(x.date, 'despesa', 'Despesa' + (x.desc || x.note ? ' · ' + (x.desc || x.note) : ''), -x.amount, x.method, x.from === 'pessoal' ? null : { t: 'ex', id: x.id }, { k: 'ex', id: x.id });
     });
-    (state.withdrawals || []).forEach(function (w) { add(w.date, 'retirada', 'Retirada' + (w.note ? ' · ' + w.note : ''), -w.amount, w.method, { t: 'wd', id: w.id }); });
+    (state.withdrawals || []).forEach(function (w) { add(w.date, 'retirada', 'Retirada' + (w.note ? ' · ' + w.note : ''), -w.amount, w.method, { t: 'wd', id: w.id }, { k: 'wd', id: w.id }); });
     // na mesma data: entradas antes das saídas, para o saldo nunca parecer negativo à toa
     rows.sort(function (a, b) { return a.date < b.date ? -1 : a.date > b.date ? 1 : (b.amount > 0) - (a.amount > 0) || a.seq - b.seq; });
     var bal = 0;
