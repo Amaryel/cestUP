@@ -232,6 +232,35 @@
     clearTimeout(timer); timer = setTimeout(sync, 1500);
   }
 
+  /* conferência manual: lê o que a nuvem tem agora (sem alterar nada) */
+  function inspect() {
+    if (!session) return Promise.reject(new Error('sem sessão'));
+    return token().then(function (tk) {
+      return req('GET', TABLE + '?select=state,rev,updated_at,device&user_id=eq.' + encodeURIComponent(session.user.id), { token: tk });
+    }).then(function (r) {
+      if (!r.ok) throw httpErr(r);
+      var row = r.json && r.json[0];
+      return row ? { rev: row.rev, updated_at: row.updated_at, device: row.device || '', state: validEnvelope(row.state) ? row.state.state : null } : null;
+    });
+  }
+  /* 'cloud': este aparelho passa a ter o que está na nuvem; 'local': a nuvem passa a ter o que está neste aparelho. A versão trocada fica guardada como cópia. */
+  function force(choice) {
+    if (!session) return Promise.reject(new Error('sem sessão'));
+    return token().then(function (tk) {
+      return req('GET', TABLE + '?select=state,rev,updated_at&user_id=eq.' + encodeURIComponent(session.user.id), { token: tk }).then(function (r) {
+        if (!r.ok) throw httpErr(r);
+        var row = r.json && r.json[0];
+        if (choice === 'cloud') {
+          if (!row || !validEnvelope(row.state)) throw new Error('A nuvem não tem dados para trazer.');
+          lsSet(K_BKP, { when: new Date().toISOString(), from: 'este aparelho', data: envelope(clone(cfg.getState())) });
+          conflictRow = null; applyRemote(row); setStatus('ok'); return 'cloud';
+        }
+        if (row) lsSet(K_BKP, { when: new Date().toISOString(), from: 'nuvem', data: row.state });
+        conflictRow = null; meta.rev = row ? row.rev : 0; meta.dirty = true; meta.seq++; saveMeta();
+        setStatus('pending'); return sync().then(function () { return 'local'; });
+      });
+    });
+  }
   function resolve(choice) {
     if (!conflictRow) return Promise.resolve();
     var row = conflictRow; conflictRow = null;
@@ -266,7 +295,7 @@
   }
 
   root.Sync = {
-    init: init, login: login, signup: signup, logout: logout, changed: changed, syncNow: function () { retryN = 0; return sync(); }, resolve: resolve,
+    init: init, login: login, signup: signup, logout: logout, changed: changed, syncNow: function () { retryN = 0; return sync(); }, resolve: resolve, inspect: inspect, force: force,
     status: function () {
       return {
         code: st.code, msg: st.msg, email: session && session.user ? session.user.email : '', signedIn: !!session,

@@ -84,6 +84,25 @@
     return '<div class="item"><b>' + t + '</b><small>' + x.sales + ' ' + plural(x.sales, 'venda', 'vendas') + ' · ' + x.purchases + ' ' + plural(x.purchases, 'compra', 'compras') + ' · ' + x.customers + ' ' + plural(x.customers, 'cliente', 'clientes') +
       (x.updated ? '<br>Alterado em ' + new Date(x.updated).toLocaleString('pt-BR') : '') + '</small></div>';
   }
+  /* conferir a nuvem: compara o que há neste aparelho com o que está guardado na nuvem, lado a lado */
+  function digest(raw) {
+    var m = E.migrate({ v: 1, state: raw }), bm = E.cashByMethod(m, E.today());
+    return { din: bm.dinheiro.balance, pix: bm.pix.balance, fix: (m.cashFixes || []).length, tr: (m.transfers || []).length, sales: m.sales.length, purch: m.purchases.length, cust: m.customers.length };
+  }
+  function cloudCheckHTML() {
+    var c = ui.cloudChk, btn = '<div class="actions"><button type="button" class="btn small ghost" data-act="cloud-check">Conferir a nuvem</button></div>';
+    if (!c) return btn;
+    if (c === 'loading') return '<p class="sub">Conferindo a nuvem…</p>';
+    if (c.error) return '<div class="msg bad" role="alert">' + esc(c.error) + '</div>' + btn;
+    if (!c.cloud) return '<p class="sub">A nuvem ainda não tem dados desta conta.</p>' + btn;
+    var l = c.local, n = c.cloud, same = JSON.stringify(l) === JSON.stringify(n);
+    var row = function (lb, a1, b1) { return '<div class="cf-row"><span>' + lb + '</span><span style="text-align:right"><b>' + a1 + '</b> <small>aqui</small><br><b>' + b1 + '</b> <small>nuvem</small></span></div>'; };
+    var h = '<div class="cf-list" style="margin-top:8px">' + row('Dinheiro', E.money(l.din), E.money(n.din)) + row('Pix', E.money(l.pix), E.money(n.pix)) + row('Acertos · depósitos', l.fix + ' · ' + l.tr, n.fix + ' · ' + n.tr) + row('Vendas · compras · clientes', l.sales + ' · ' + l.purch + ' · ' + l.cust, n.sales + ' · ' + n.purch + ' · ' + n.cust) + '</div>' +
+      '<p class="sub"><small>Conta: ' + esc(window.Sync.status().email) + ' · nuvem atualizada em ' + esc(new Date(c.updated).toLocaleString('pt-BR')) + (c.device ? ' por ' + esc(c.device) : '') + '</small></p>';
+    if (same) return h + '<div class="msg ok" role="status">Este aparelho e a nuvem estão iguais.</div>' + btn;
+    return h + '<div class="msg bad" role="status">Este aparelho e a nuvem estão diferentes. Escolha qual vale (a outra fica guardada como cópia neste aparelho).</div>' +
+      '<div class="actions"><button type="button" class="btn small" data-act="cloud-force" data-v="local" data-label="Enviar este aparelho para a nuvem">Enviar este aparelho para a nuvem</button><button type="button" class="btn small ghost" data-act="cloud-force" data-v="cloud" data-label="Trazer a nuvem para este aparelho">Trazer a nuvem para este aparelho</button></div>' + btn;
+  }
   function syncInnerHTML() {
     var s = window.Sync.status(), h = '<h2>Conta e nuvem</h2>';
     if (!s.signedIn) {
@@ -104,6 +123,7 @@
         '<div class="actions"><button class="btn" data-act="sync-cloud">Usar a versão da nuvem</button><button class="btn ghost" data-act="sync-local">Manter a deste aparelho</button></div>' +
         '<p class="sub" style="margin-top:8px"><small>A versão que não for escolhida fica guardada como cópia neste aparelho.</small></p>';
     } else {
+      h += cloudCheckHTML();
       h += '<div class="actions"><button class="btn small" data-act="sync-now"' + (s.code === 'syncing' ? ' disabled' : '') + '>Sincronizar agora</button><button class="btn small ghost" data-act="sync-logout">Sair da conta</button></div>';
     }
     return h;
@@ -3060,6 +3080,21 @@
       if (!tg && an === 'a-suprimentos') tg = document.getElementById('a-meudin');
       if (!tg && an === 'a-retiradas') tg = document.getElementById('a-retirar');
       if (tg) { if (tg.tagName === 'DETAILS') tg.open = true; tg.scrollIntoView({ block: 'start' }); tg.classList.remove('flash'); void tg.offsetWidth; tg.classList.add('flash'); }
+      return;
+    }
+    if (act === 'cloud-check') {
+      ui.cloudChk = 'loading'; refreshSyncUI(); render();
+      window.Sync.inspect().then(function (row) {
+        ui.cloudChk = row && row.state ? { cloud: digest(row.state), local: digest(S), updated: row.updated_at, device: row.device } : (row ? { error: 'Os dados da nuvem estão num formato que este app não reconhece.' } : { cloud: null });
+        refreshSyncUI(); render();
+      }).catch(function (e) { ui.cloudChk = { error: 'Não consegui falar com a nuvem agora. Confira a internet e tente de novo.' }; refreshSyncUI(); render(); });
+      return;
+    }
+    if (act === 'cloud-force') {
+      if (!b.dataset.armed) { b.dataset.armed = '1'; b.classList.add('armed'); b.textContent = 'Toque de novo para confirmar'; setTimeout(function () { if (b.isConnected && b.dataset.armed) { delete b.dataset.armed; b.classList.remove('armed'); b.textContent = b.dataset.label; } }, 4000); return; }
+      ui.cloudChk = 'loading'; render();
+      window.Sync.force(b.dataset.v).then(function (w) { ui.cloudChk = null; toast(w === 'cloud' ? 'Este aparelho agora tem os dados da nuvem.' : 'A nuvem agora tem os dados deste aparelho.'); refreshSyncUI(); render(); })
+        .catch(function (e) { ui.cloudChk = { error: (e && e.message && e.message.indexOf('http') !== 0 ? e.message : 'Não consegui concluir agora. Tente de novo.') }; refreshSyncUI(); render(); });
       return;
     }
     if (act === 'cust-resched') {
