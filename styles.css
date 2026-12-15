@@ -1116,3 +1116,8 @@ button.zr.link:hover, button.cf-row.link:hover { background: var(--surface2); }
 .pr-line { display: flex; justify-content: space-between; gap: 10px; padding: 7px 0; font-size: .92rem; }
 .pr-line + .pr-line { border-top: 1px solid var(--line); }
 .pr-line > span:last-child { text-align: right; flex: 0 0 auto; }
+
+.pdv-obs { display: grid; gap: 4px; margin: 10px 0 0; }
+.pdv-obs > span { font-size: .8rem; color: var(--muted); font-weight: 600; }
+.pdv-obs input { min-height: 44px; }
+.obs { color: var(--muted); font-weight: 500; }

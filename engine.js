@@ -155,7 +155,9 @@
     out.customers = (Array.isArray(st.customers) ? st.customers : []).map(function (c) {
       var mods = {};
       if (c.mods && typeof c.mods === 'object') Object.keys(c.mods).forEach(function (k) { mods[k] = Math.max(0, num(c.mods[k])); });
-      return { id: c.id || uid(), name: String(c.name || 'Cliente'), phone: String(c.phone || ''), address: String(c.address || ''), note: String(c.note || ''), mods: mods };
+      var brands = {};
+      if (c.brands && typeof c.brands === 'object') Object.keys(c.brands).forEach(function (k) { var t = String(c.brands[k] || '').trim().slice(0, 60); if (t) brands[k] = t; });
+      return { id: c.id || uid(), name: String(c.name || 'Cliente'), phone: String(c.phone || ''), address: String(c.address || ''), note: String(c.note || ''), mods: mods, brands: brands };
     });
 
     out.purchases = (Array.isArray(st.purchases) ? st.purchases : []).map(function (pu) {
@@ -258,6 +260,7 @@
     });
     out.v = 1;
     delete out.v;
+    out.customers.forEach(function (c) { c.brands = c.brands || {}; });
     return out;
   }
 
@@ -338,7 +341,7 @@
     var used = {}, sets = [];
     STANDARD.forEach(function (it, i) {
       var list = (state.products || []).filter(function (p) {
-        if (used[p.id]) return false;
+        if (used[p.id] || p.inactive) return false;
         return it.group ? p.group === it.group : (!p.group && it.re.test(p.name));
       });
       list.forEach(function (p) { used[p.id] = 1; });
@@ -380,9 +383,29 @@
     });
     return out;
   }
+  /* "Leite em pó Camponesa" -> "Camponesa": tira do nome da marca o nome do item único */
+  function brandLabel(itemName, variantName) {
+    var a = String(itemName).trim().toLowerCase(), v = String(variantName).trim();
+    if (v.toLowerCase().indexOf(a) === 0 && v.length > a.length) v = v.slice(a.length).replace(/^[\s\-–:()]+|[\s\-–:]+$/g, '');
+    return v || String(variantName).trim();
+  }
   function setPrefNote(note, prefs) {
     var base = String(note || '').replace(/(^|\s*\|\s*)Prefere:.*$/, '').trim();
     return prefs.length ? (base ? base + ' | ' : '') + 'Prefere: ' + prefs.join(' · ') : base;
+  }
+  /* arrumação única: inativa Assolan e sacolas de 1/2 kg e unifica as marcas (item único + marca na observação) */
+  var RETIRE_RE = [/assolan/i, /sacol\w*[^\d]{0,12}[12]\s*kg/i, /[12]\s*kg[^\d]{0,12}sacol/i];
+  function tidyOnce(state) {
+    state.settings = state.settings || {};
+    if (state.settings.tidy1) return null;
+    var res = { retired: 0, merged: 0, customers: 0 };
+    (state.products || []).forEach(function (p) {
+      if (p.inactive || !RETIRE_RE.some(function (r) { return r.test(p.name); })) return;
+      p.inactive = true; p.perBasket = 0; res.retired++;
+    });
+    var r = applyRecompose(state); res.merged = r.merged; res.customers = r.customers;
+    state.settings.tidy1 = true;
+    return res;
   }
   /* aplica: anota as marcas nos clientes, soma estoque e histórico num produto só e ajusta a cesta à feira padrão */
   function applyRecompose(state) {
@@ -391,6 +414,14 @@
     (state.customers || []).forEach(function (c) {
       var pr = prefsFor(state, c.id, sets); if (!pr.length) return;
       c.note = setPrefNote(c.note, pr); res.customers++;
+      // marca por item: fica na venda do cliente como observação (ex.: Leite em pó (obs: Camponesa))
+      c.brands = c.brands || {};
+      sets.forEach(function (st) {
+        var ls = lastSaleWith(state, c.id, st.pids); if (!ls) return;
+        var tg = st.products.slice().sort(function (a, b) { return b.uses - a.uses; })[0].id;
+        var nm = st.pids.filter(function (id) { return num(ls.items[id]) > 0; }).map(function (id) { return brandLabel(st.name, byId(state.products, id).name); });
+        if (nm.length) c.brands[tg] = nm.join(' + ');
+      });
     });
     sets.forEach(function (st) {
       var tgt = st.products.slice().sort(function (a, b) { return b.uses - a.uses; })[0].id, others = st.pids.filter(function (id) { return id !== tgt; });
@@ -972,12 +1003,15 @@
     }
     var items = {};
     Object.keys(input.items).forEach(function (pid) { if (num(input.items[pid]) > 0) items[pid] = num(input.items[pid]); });
+    var notes = {};
+    Object.keys(input.notes || {}).forEach(function (pid) { var t = String(input.notes[pid] || '').trim(); if (t && items[pid]) notes[pid] = t.slice(0, 60); });
     var sale = {
       id: uid(), date: input.date, qty: qty, price: round2(input.price),
       costSnap: round2(basketCost(state, items).cost), customerId: customer.id,
       items: items, mods: diffMods(state, items), parcels: pr.parcels
     };
     if (input.term === 'fiado') sale.fiado = true;
+    if (Object.keys(notes).length) sale.itemNotes = notes;
     return { sale: sale, newCustomer: newCustomer, errors: [] };
   }
 
@@ -1799,7 +1833,7 @@
     derive: derive, statusOf: statusOf, dashboard: dashboard, periodRange: periodRange, variation: variation, monthAdd: monthAdd, unitCost: unitCost, priceHistory: priceHistory, priceBoard: priceBoard, knownPlaces: knownPlaces, normText: normText, defaultItems: defaultItems, basketCost: basketCost, setPayDate: setPayDate, planner: planner, planDefaults: planDefaults, PLAN_TERMS: PLAN_TERMS, setDue: setDue, swapAdvice: swapAdvice, receiptsMetrics: receiptsMetrics,
     replenish: replenish, lastSupplier: lastSupplier,
     recebido: recebido, aberto: aberto, isOpen: isOpen, isOverdue: isOverdue, allParcels: allParcels,
-    customerBalance: customerBalance, lateSummary: lateSummary, receiveForCustomer: receiveForCustomer, fixedProduct: fixedProduct, FIXED_GROUPS: FIXED_GROUPS, planReceive: planReceive, receiveOrder: receiveOrder,
+    customerBalance: customerBalance, lateSummary: lateSummary, receiveForCustomer: receiveForCustomer, tidyOnce: tidyOnce, brandLabel: brandLabel, fixedProduct: fixedProduct, FIXED_GROUPS: FIXED_GROUPS, planReceive: planReceive, receiveOrder: receiveOrder,
     receiveParcel: receiveParcel, billPaid: billPaid, billOpen: billOpen, billIsOpen: billIsOpen, payBill: payBill, payBillSplit: payBillSplit, undoBill: undoBill, billStatus: billStatus, payablesSummary: payablesSummary, cashflow: cashflow, cashLedger: cashLedger, cashByMethod: cashByMethod, setMethod: setMethod, ownerCapital: ownerCapital, expensesSummary: expensesSummary, EXPENSE_CATS: EXPENSE_CATS, purchaseTotal: purchaseTotal, shoppingPlan: shoppingPlan, paysOf: paysOf, splitPay: splitPay, methodName: methodName, METHODS: METHODS, undoParcel: undoParcel, parcelStatus: parcelStatus, buildParcels: buildParcels,
     isRice: isRice, GROUPS: GROUPS, groupMembers: groupMembers, groupReq: groupReq, groupKeys: groupKeys, groupTotal: groupTotal, groupUnit: groupUnit, detectGroup: detectGroup, setGroupMode: setGroupMode, buildSaleItems: buildSaleItems, diffMods: diffMods, checkSale: checkSale, makeSale: makeSale,
     saleTotal: saleTotal, saleProfit: saleProfit, cash: cash, monthlyFlow: monthlyFlow, nextParcels: nextParcels,

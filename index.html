@@ -1137,6 +1137,11 @@ button.zr.link:hover, button.cf-row.link:hover { background: var(--surface2); }
 .pr-line + .pr-line { border-top: 1px solid var(--line); }
 .pr-line > span:last-child { text-align: right; flex: 0 0 auto; }
 
+.pdv-obs { display: grid; gap: 4px; margin: 10px 0 0; }
+.pdv-obs > span { font-size: .8rem; color: var(--muted); font-weight: 600; }
+.pdv-obs input { min-height: 44px; }
+.obs { color: var(--muted); font-weight: 500; }
+
 </style>
 </head>
 <body>
@@ -1324,7 +1329,9 @@ button.zr.link:hover, button.cf-row.link:hover { background: var(--surface2); }
     out.customers = (Array.isArray(st.customers) ? st.customers : []).map(function (c) {
       var mods = {};
       if (c.mods && typeof c.mods === 'object') Object.keys(c.mods).forEach(function (k) { mods[k] = Math.max(0, num(c.mods[k])); });
-      return { id: c.id || uid(), name: String(c.name || 'Cliente'), phone: String(c.phone || ''), address: String(c.address || ''), note: String(c.note || ''), mods: mods };
+      var brands = {};
+      if (c.brands && typeof c.brands === 'object') Object.keys(c.brands).forEach(function (k) { var t = String(c.brands[k] || '').trim().slice(0, 60); if (t) brands[k] = t; });
+      return { id: c.id || uid(), name: String(c.name || 'Cliente'), phone: String(c.phone || ''), address: String(c.address || ''), note: String(c.note || ''), mods: mods, brands: brands };
     });
 
     out.purchases = (Array.isArray(st.purchases) ? st.purchases : []).map(function (pu) {
@@ -1427,6 +1434,7 @@ button.zr.link:hover, button.cf-row.link:hover { background: var(--surface2); }
     });
     out.v = 1;
     delete out.v;
+    out.customers.forEach(function (c) { c.brands = c.brands || {}; });
     return out;
   }
 
@@ -1507,7 +1515,7 @@ button.zr.link:hover, button.cf-row.link:hover { background: var(--surface2); }
     var used = {}, sets = [];
     STANDARD.forEach(function (it, i) {
       var list = (state.products || []).filter(function (p) {
-        if (used[p.id]) return false;
+        if (used[p.id] || p.inactive) return false;
         return it.group ? p.group === it.group : (!p.group && it.re.test(p.name));
       });
       list.forEach(function (p) { used[p.id] = 1; });
@@ -1549,9 +1557,29 @@ button.zr.link:hover, button.cf-row.link:hover { background: var(--surface2); }
     });
     return out;
   }
+  /* "Leite em pó Camponesa" -> "Camponesa": tira do nome da marca o nome do item único */
+  function brandLabel(itemName, variantName) {
+    var a = String(itemName).trim().toLowerCase(), v = String(variantName).trim();
+    if (v.toLowerCase().indexOf(a) === 0 && v.length > a.length) v = v.slice(a.length).replace(/^[\s\-–:()]+|[\s\-–:]+$/g, '');
+    return v || String(variantName).trim();
+  }
   function setPrefNote(note, prefs) {
     var base = String(note || '').replace(/(^|\s*\|\s*)Prefere:.*$/, '').trim();
     return prefs.length ? (base ? base + ' | ' : '') + 'Prefere: ' + prefs.join(' · ') : base;
+  }
+  /* arrumação única: inativa Assolan e sacolas de 1/2 kg e unifica as marcas (item único + marca na observação) */
+  var RETIRE_RE = [/assolan/i, /sacol\w*[^\d]{0,12}[12]\s*kg/i, /[12]\s*kg[^\d]{0,12}sacol/i];
+  function tidyOnce(state) {
+    state.settings = state.settings || {};
+    if (state.settings.tidy1) return null;
+    var res = { retired: 0, merged: 0, customers: 0 };
+    (state.products || []).forEach(function (p) {
+      if (p.inactive || !RETIRE_RE.some(function (r) { return r.test(p.name); })) return;
+      p.inactive = true; p.perBasket = 0; res.retired++;
+    });
+    var r = applyRecompose(state); res.merged = r.merged; res.customers = r.customers;
+    state.settings.tidy1 = true;
+    return res;
   }
   /* aplica: anota as marcas nos clientes, soma estoque e histórico num produto só e ajusta a cesta à feira padrão */
   function applyRecompose(state) {
@@ -1560,6 +1588,14 @@ button.zr.link:hover, button.cf-row.link:hover { background: var(--surface2); }
     (state.customers || []).forEach(function (c) {
       var pr = prefsFor(state, c.id, sets); if (!pr.length) return;
       c.note = setPrefNote(c.note, pr); res.customers++;
+      // marca por item: fica na venda do cliente como observação (ex.: Leite em pó (obs: Camponesa))
+      c.brands = c.brands || {};
+      sets.forEach(function (st) {
+        var ls = lastSaleWith(state, c.id, st.pids); if (!ls) return;
+        var tg = st.products.slice().sort(function (a, b) { return b.uses - a.uses; })[0].id;
+        var nm = st.pids.filter(function (id) { return num(ls.items[id]) > 0; }).map(function (id) { return brandLabel(st.name, byId(state.products, id).name); });
+        if (nm.length) c.brands[tg] = nm.join(' + ');
+      });
     });
     sets.forEach(function (st) {
       var tgt = st.products.slice().sort(function (a, b) { return b.uses - a.uses; })[0].id, others = st.pids.filter(function (id) { return id !== tgt; });
@@ -2141,12 +2177,15 @@ button.zr.link:hover, button.cf-row.link:hover { background: var(--surface2); }
     }
     var items = {};
     Object.keys(input.items).forEach(function (pid) { if (num(input.items[pid]) > 0) items[pid] = num(input.items[pid]); });
+    var notes = {};
+    Object.keys(input.notes || {}).forEach(function (pid) { var t = String(input.notes[pid] || '').trim(); if (t && items[pid]) notes[pid] = t.slice(0, 60); });
     var sale = {
       id: uid(), date: input.date, qty: qty, price: round2(input.price),
       costSnap: round2(basketCost(state, items).cost), customerId: customer.id,
       items: items, mods: diffMods(state, items), parcels: pr.parcels
     };
     if (input.term === 'fiado') sale.fiado = true;
+    if (Object.keys(notes).length) sale.itemNotes = notes;
     return { sale: sale, newCustomer: newCustomer, errors: [] };
   }
 
@@ -2968,7 +3007,7 @@ button.zr.link:hover, button.cf-row.link:hover { background: var(--surface2); }
     derive: derive, statusOf: statusOf, dashboard: dashboard, periodRange: periodRange, variation: variation, monthAdd: monthAdd, unitCost: unitCost, priceHistory: priceHistory, priceBoard: priceBoard, knownPlaces: knownPlaces, normText: normText, defaultItems: defaultItems, basketCost: basketCost, setPayDate: setPayDate, planner: planner, planDefaults: planDefaults, PLAN_TERMS: PLAN_TERMS, setDue: setDue, swapAdvice: swapAdvice, receiptsMetrics: receiptsMetrics,
     replenish: replenish, lastSupplier: lastSupplier,
     recebido: recebido, aberto: aberto, isOpen: isOpen, isOverdue: isOverdue, allParcels: allParcels,
-    customerBalance: customerBalance, lateSummary: lateSummary, receiveForCustomer: receiveForCustomer, fixedProduct: fixedProduct, FIXED_GROUPS: FIXED_GROUPS, planReceive: planReceive, receiveOrder: receiveOrder,
+    customerBalance: customerBalance, lateSummary: lateSummary, receiveForCustomer: receiveForCustomer, tidyOnce: tidyOnce, brandLabel: brandLabel, fixedProduct: fixedProduct, FIXED_GROUPS: FIXED_GROUPS, planReceive: planReceive, receiveOrder: receiveOrder,
     receiveParcel: receiveParcel, billPaid: billPaid, billOpen: billOpen, billIsOpen: billIsOpen, payBill: payBill, payBillSplit: payBillSplit, undoBill: undoBill, billStatus: billStatus, payablesSummary: payablesSummary, cashflow: cashflow, cashLedger: cashLedger, cashByMethod: cashByMethod, setMethod: setMethod, ownerCapital: ownerCapital, expensesSummary: expensesSummary, EXPENSE_CATS: EXPENSE_CATS, purchaseTotal: purchaseTotal, shoppingPlan: shoppingPlan, paysOf: paysOf, splitPay: splitPay, methodName: methodName, METHODS: METHODS, undoParcel: undoParcel, parcelStatus: parcelStatus, buildParcels: buildParcels,
     isRice: isRice, GROUPS: GROUPS, groupMembers: groupMembers, groupReq: groupReq, groupKeys: groupKeys, groupTotal: groupTotal, groupUnit: groupUnit, detectGroup: detectGroup, setGroupMode: setGroupMode, buildSaleItems: buildSaleItems, diffMods: diffMods, checkSale: checkSale, makeSale: makeSale,
     saleTotal: saleTotal, saleProfit: saleProfit, cash: cash, monthlyFlow: monthlyFlow, nextParcels: nextParcels,
@@ -4001,7 +4040,7 @@ button.zr.link:hover, button.cf-row.link:hover { background: var(--surface2); }
   /* ---------- VENDAS ---------- */
   function newSaleDraft() {
     var t = E.today(), items0 = E.buildSaleItems(S, null, null);
-    return { date: t, qty: '1', customerId: '', newName: '', price: fin(S.settings.price), term: S.settings.term, fiadoDue: E.addDays(t, 30), entrada: '', payMode: lastPayMode(), payPix: '', dues: {}, grp: detectGrps(items0), items: items0 };
+    return { notes: {}, date: t, qty: '1', customerId: '', newName: '', price: fin(S.settings.price), term: S.settings.term, fiadoDue: E.addDays(t, 30), entrada: '', payMode: lastPayMode(), payPix: '', dues: {}, grp: detectGrps(items0), items: items0 };
   }
   function detectGrps(items) { var g = {}; E.groupKeys(S).forEach(function (k) { g[k] = E.detectGroup(S, k, items); }); return g; }
   /* grupo com mistura padrão (ex.: arroz 6 kg + 6 kg): o tipo precisa ser escolhido na venda, para não baixar o estoque errado */
@@ -4079,6 +4118,9 @@ button.zr.link:hover, button.cf-row.link:hover { background: var(--surface2); }
     brandKeys().forEach(function (k) { E.groupMembers(S, k).forEach(function (p) { seen[p.id] = 1; }); });
     return S.products.filter(function (p) { return !seen[p.id] && !p.inactive && !(E.num(d.items[p.id]) > 0) && (manualOnly(p) || !(E.num(p.perBasket) > 0)); }).sort(byName);
   }
+  /* marca do cliente neste item (observação da venda): começa pelo que ele levou antes */
+  function brandOf(cust) { return cust && cust.brands ? Object.assign({}, cust.brands) : {}; }
+  function obsTag(pid) { var t = ui.sale && ui.sale.notes && ui.sale.notes[pid]; return t ? ' <small class="obs">(obs: ' + esc(t) + ')</small>' : ''; }
   function pdvQtyHTML(p, d, stock, big) {
     var per = E.num(d.items[p.id]), need = E.round2(saleQty() * per), have = stock[p.id], bad = per > 0 && need > have + 1e-9;
     var editable = !brandGroup(p) || (d.grp[p.group] || 'mix') === 'mix', std = E.num(p.perBasket);
@@ -4086,6 +4128,7 @@ button.zr.link:hover, button.cf-row.link:hover { background: var(--surface2); }
       '<div class="pdv-ctl"><button type="button" class="btn ghost" data-act="pdv-item" data-id="' + p.id + '" data-d="-1" aria-label="Menos um ' + esc(p.name) + '"' + (editable ? '' : ' disabled') + '>−</button>' +
       '<input type="text" inputmode="decimal" aria-label="' + esc(p.name) + ' por cesta" data-item="' + p.id + '" value="' + fin(per) + '"' + (editable ? '' : ' readonly') + '>' +
       '<button type="button" class="btn ghost" data-act="pdv-item" data-id="' + p.id + '" data-d="1" aria-label="Mais um ' + esc(p.name) + '"' + (editable ? '' : ' disabled') + '>+</button></div>' +
+      (per > 0 && (p.group || (d.notes && d.notes[p.id])) ? '<label class="pdv-obs"><span>Marca / observação</span><input type="text" maxlength="60" autocomplete="off" placeholder="ex.: Camponesa" data-obs="' + p.id + '" value="' + esc((d.notes && d.notes[p.id]) || '') + '"></label>' : '') +
       '<small class="pdv-info">' + (per > 0 ? 'Na venda: ' + fin(need) + ' ' + esc(p.unit) + ' · estoque ' + fin(Math.max(0, have)) + (bad ? ' · <b class="bad-t">falta ' + fin(need - Math.max(0, have)) + '</b>' : '') : 'Fora desta venda · estoque ' + fin(Math.max(0, have)) + ' ' + esc(p.unit)) + '</small></div>';
   }
   /* cabeçalho do grupo: escolha do tipo (marca), misturar ou dividir entre marcas */
@@ -4143,7 +4186,7 @@ button.zr.link:hover, button.cf-row.link:hover { background: var(--surface2); }
       list.forEach(function (p) {
         var per = p ? E.num(d.items[p.id]) : 0; if (!p || !(per > 0)) return;
         var was = ls ? E.num(ls.items[p.id]) : null, chg = ls && Math.abs(was - per) > 1e-9;
-        rows += '<button type="button" class="pdv-line' + (i === (d.step || 0) ? ' on' : '') + (chg ? ' chg' : '') + '" data-act="pdv-go" data-i="' + i + '"><span>' + esc(p.name) + (chg ? '<small class="was">última: ' + (was > 0 ? fin(was) : 'não levou') + '</small>' : '') + '</span><span class="n">' + fin(per) + ' × ' + fin(q) + ' = <b>' + fin(E.round2(per * q)) + '</b> ' + esc(p.unit) + '</span></button>';
+        rows += '<button type="button" class="pdv-line' + (i === (d.step || 0) ? ' on' : '') + (chg ? ' chg' : '') + '" data-act="pdv-go" data-i="' + i + '"><span>' + esc(p.name) + obsTag(p.id) + (chg ? '<small class="was">última: ' + (was > 0 ? fin(was) : 'não levou') + '</small>' : '') + '</span><span class="n">' + fin(per) + ' × ' + fin(q) + ' = <b>' + fin(E.round2(per * q)) + '</b> ' + esc(p.unit) + '</span></button>';
       });
     });
     var gone = ls ? S.products.filter(function (p) { return E.num(ls.items[p.id]) > 0 && !(E.num(d.items[p.id]) > 0); }) : [];
@@ -4615,7 +4658,7 @@ button.zr.link:hover, button.cf-row.link:hover { background: var(--surface2); }
         '<div id="siMsg" style="margin-top:10px">' + siMsgHTML() + '</div><div class="actions"><button type="button" class="btn" data-act="si-save">Salvar troca</button><button type="button" class="btn ghost" data-act="si-cancel">Cancelar</button></div></section>';
     }
     return '<section class="card"><h2>Itens da cesta</h2><p class="sub"><small>Quantidade em cada cesta' + (s.qty > 1 ? ' (a venda tem ' + fin(s.qty) + ' cestas)' : '') + '.</small></p><div class="cf-list">' +
-      (rows.length ? rows.map(function (p) { return '<div class="cf-row"><span><b>' + esc(p.name) + '</b></span><b>' + fin(items[p.id]) + ' ' + esc(p.unit) + '</b></div>'; }).join('') : '<div class="empty">Sem itens registrados.</div>') +
+      (rows.length ? rows.map(function (p) { var ob = s.itemNotes && s.itemNotes[p.id]; return '<div class="cf-row"><span><b>' + esc(p.name) + '</b>' + (ob ? '<small>obs: ' + esc(ob) + '</small>' : '') + '</span><b>' + fin(items[p.id]) + ' ' + esc(p.unit) + '</b></div>'; }).join('') : '<div class="empty">Sem itens registrados.</div>') +
       '</div><div class="actions"><button type="button" class="btn ghost" data-act="si-open" data-id="' + s.id + '">Trocar produtos</button></div></section>';
   }
   function cestasVendidasHTML() {
@@ -4703,7 +4746,7 @@ button.zr.link:hover, button.cf-row.link:hover { background: var(--surface2); }
   }
   function saleInput(pay) {
     var d = ui.sale, entrada = E.parseNum(d.entrada);
-    return { allowShort: !!d.allowShort, qty: saleQty(), date: d.date, price: E.parseNum(d.price), customerId: d.customerId, newName: d.newName, items: d.items, term: d.term, entrada: isNaN(entrada) ? 0 : entrada, fiadoDue: d.fiadoDue, dues: duesArr(), pay: pay || null };
+    return { notes: d.notes, allowShort: !!d.allowShort, qty: saleQty(), date: d.date, price: E.parseNum(d.price), customerId: d.customerId, newName: d.newName, items: d.items, term: d.term, entrada: isNaN(entrada) ? 0 : entrada, fiadoDue: d.fiadoDue, dues: duesArr(), pay: pay || null };
   }
   function saleCustName() { var c = E.byId(S.customers, ui.sale.customerId); return c ? c.name : (ui.sale.newName || '').trim() || 'Cliente novo'; }
   function ckParcelsHTML() {
@@ -4797,6 +4840,8 @@ button.zr.link:hover, button.cf-row.link:hover { background: var(--surface2); }
     if (res.errors.length) { setMsg('sale', 'bad', res.errors); var m = $('#ckMsg'); if (m) m.innerHTML = msgHTML('sale'); return; }
     if (res.newCustomer) S.customers.push(res.newCustomer);
     S.sales.push(res.sale);
+    var bc = E.byId(S.customers, res.sale.customerId);
+    if (bc) { bc.brands = bc.brands || {}; Object.keys(res.sale.items).forEach(function (pid) { var pp = E.byId(S.products, pid); if (!pp || !pp.group) return; var nt = res.sale.itemNotes && res.sale.itemNotes[pid]; if (nt) bc.brands[pid] = nt; else delete bc.brands[pid]; }); }
     if (pay) rememberPayMode(d.payMode);
     setMsg('sale', null); ui.sale = null;
     ui.saleModal = { step: 'done', id: res.sale.id };
@@ -6231,7 +6276,17 @@ button.zr.link:hover, button.cf-row.link:hover { background: var(--surface2); }
   }
 
   /* ---------- render ---------- */
+  /* arrumação única dos itens (inativa Assolan/sacolas 1-2 kg e unifica marcas); guarda cópia para desfazer */
+  function tidyOnce() {
+    if (!S.settings || S.settings.tidy1) return;
+    try { localStorage.setItem(PRE_KEY, JSON.stringify({ v: 1, state: S })); } catch (e) { /* sem espaço: segue sem cópia */ }
+    var r = E.tidyOnce(S); if (!r) return;
+    save();
+    var bits = []; if (r.retired) bits.push(r.retired + ' ' + plural(r.retired, 'item inativado', 'itens inativados')); if (r.merged) bits.push(r.merged + ' ' + plural(r.merged, 'item unificado', 'itens unificados'));
+    toast('Itens organizados' + (bits.length ? ': ' + bits.join(' · ') : '') + '. Para desfazer: Configurações › Padrões.');
+  }
   function render() {
+    tidyOnce();
     syncPayNav();
     var d = E.derive(S), h;
     document.body.dataset.tab = ui.tab;
@@ -6672,6 +6727,7 @@ button.zr.link:hover, button.cf-row.link:hover { background: var(--surface2); }
     if (t.id === 'st-msg' || t.id === 'st-pix') { var cp2 = $('#chPrev'); if (cp2) cp2.innerHTML = chargePreview(); return; }
     if (t.id === 'rc-q') { rcState().q = t.value; var rl2 = $('#rcList'); if (rl2) { rl2.innerHTML = rcListHTML(); $('#rcSum').innerHTML = '<small>' + rcSummaryHTML() + '</small>'; } return; }
     if (t.dataset.sie && ui.sItems) { ui.sItems.items[t.dataset.sie] = t.value; var sm = $('#siMsg'); if (sm) sm.innerHTML = siMsgHTML(); return; }
+    if (t.dataset.obs) { (ui.sale.notes = ui.sale.notes || {})[t.dataset.obs] = t.value; refreshSaleDyn(); return; }
     if (t.dataset.item) { ui.sale.items[t.dataset.item] = Math.max(0, E.num(E.parseNum(t.value))); refreshSaleDyn(); return; }
     if (t.dataset.cmod) { ui.cust.modsStr[t.dataset.cmod] = t.value; return; }
     if (t.dataset.row != null) {
@@ -6723,7 +6779,7 @@ button.zr.link:hover, button.cf-row.link:hover { background: var(--surface2); }
     setPath(path, t.type === 'checkbox' ? t.checked : t.value);
     if (path === 'sale.customerId') {
       var c = E.byId(S.customers, t.value);
-      ui.sale.items = E.buildSaleItems(S, c, null); ui.sale.lastFrom = '';
+      ui.sale.items = E.buildSaleItems(S, c, null); ui.sale.lastFrom = ''; ui.sale.notes = brandOf(c);
       var lb = c ? applyLastBasket(ui.sale.items, c.id) : { picked: {}, date: '' };
       ui.sale.grp = detectGrps(ui.sale.items); ui.sale.grpPicked = {}; Object.keys(ui.sale.grp).forEach(function (k) { if (lb.picked[k]) ui.sale.grpPicked[k] = true; });
       if (lb.date) ui.sale.lastFrom = lb.date;

@@ -759,5 +759,18 @@ eq('migração idempotente', JSON.stringify(E.migrate(JSON.parse(JSON.stringify(
   const it2 = Object.assign({}, it, { p_sabao_outro: 1 });
   eq('sabão: lançar outro à mão não dá erro de soma', E.checkSale(w2, 1, it2, E.derive(w2)).errors.filter(x => /sabão/i.test(x) && /somar/.test(x)), []);
 }
+// arrumação única + marca na observação da venda
+{
+  const w3 = E.migrate(JSON.parse(JSON.stringify(st)));
+  const base = w3.products.find(p => p.id === 'p_esponja');
+  w3.products.push(Object.assign({}, base, { id: 'x_assolan', name: 'Bucha Assolan', perBasket: 0 }), Object.assign({}, base, { id: 'x_sac1', name: 'Sacola 1 kg', perBasket: 0 }), Object.assign({}, base, { id: 'x_sac2', name: 'Sacola de 2kg', perBasket: 0 }));
+  const r1 = E.tidyOnce(w3);
+  eq('arrumação: inativa Assolan e sacolas 1/2 kg', [r1.retired, ['x_assolan', 'x_sac1', 'x_sac2'].every(id => E.byId(w3.products, id).inactive)], [3, true]);
+  eq('arrumação roda uma vez só', E.tidyOnce(w3), null);
+  eq('rótulo da marca', [E.brandLabel('Leite em pó', 'Leite em pó Camponesa'), E.brandLabel('Arroz', 'Arroz parboilizado (PB)'), E.brandLabel('Café', 'Café')], ['Camponesa', 'parboilizado (PB)', 'Café']);
+  const it = E.buildSaleItems(w3, null, null);
+  const ms = E.makeSale(w3, { qty: 1, date: '2026-12-15', price: 340, customerId: w3.customers.length ? w3.customers[0].id : '', newName: 'Fulano', items: it, term: 'avista', allowShort: true, notes: { p_leite: ' Camponesa ', p_sal: '' } });
+  eq('venda guarda a marca por item', [ms.errors, ms.sale && ms.sale.itemNotes], [[], { p_leite: 'Camponesa' }]);
+}
 console.log(fails ? '\n' + fails + ' FALHA(S)' : '\nTODOS OS TESTES PASSARAM');
 process.exit(fails ? 1 : 0);
