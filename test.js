@@ -748,5 +748,16 @@ eq('migração idempotente', JSON.stringify(E.migrate(JSON.parse(JSON.stringify(
     eq('baixa unificada aplica tudo', [r2.applied, r2.leftover, E.aberto(second), E.aberto(rows[0].parcel)], [E.round2(secOpen + 10), 0, 0, E.round2(firstOpen - 10)]);
   }
 }
+// sabão em barra: a venda leva sempre o econômico; outro tipo só à mão, sem travar a soma do grupo
+{
+  const w2 = E.migrate(JSON.parse(JSON.stringify(st)));
+  const eco = Object.assign({}, w2.products.find(p => p.id === 'p_sabao_barra'), { id: 'p_sabao_eco', name: 'Sabão em barra econômico', perBasket: 1 });
+  const outro = Object.assign({}, eco, { id: 'p_sabao_outro', name: 'Sabão em barra Ypê', perBasket: 1 });
+  w2.products.push(eco, outro); w2.products.find(p => p.id === 'p_sabao_barra').perBasket = 0;
+  const it = E.buildSaleItems(w2, null, null);
+  eq('sabão: só o econômico entra na venda', [it.p_sabao_eco, it.p_sabao_outro, it.p_sabao_barra], [E.groupTotal(w2, 'sabao'), undefined, undefined]);
+  const it2 = Object.assign({}, it, { p_sabao_outro: 1 });
+  eq('sabão: lançar outro à mão não dá erro de soma', E.checkSale(w2, 1, it2, E.derive(w2)).errors.filter(x => /sabão/i.test(x) && /somar/.test(x)), []);
+}
 console.log(fails ? '\n' + fails + ' FALHA(S)' : '\nTODOS OS TESTES PASSARAM');
 process.exit(fails ? 1 : 0);

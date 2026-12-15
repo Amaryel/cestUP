@@ -739,7 +739,7 @@
   /* grupo com mistura padrão (ex.: arroz 6 kg + 6 kg): o tipo precisa ser escolhido na venda, para não baixar o estoque errado */
   function grpPending() {
     var pk = (ui.sale && ui.sale.grpPicked) || {};
-    return E.groupKeys(S).filter(function (k) { return E.groupMembers(S, k).length > 1 && !pk[k]; });
+    return brandKeys().filter(function (k) { return !pk[k]; });
   }
   /* divisão de marcas dentro da venda: quantas cestas levam cada marca */
   function splitOf(k) { var sp = (ui.sale.split = ui.sale.split || {}); return sp[k] || (sp[k] = {}); }
@@ -788,8 +788,10 @@
   }
 
   /* marca = mais de um produto no mesmo item (arroz PB e branco). Com um produto só, é item comum e a quantidade é livre. */
-  function brandGroup(p) { return !!(p && p.group && E.groupMembers(S, p.group).length > 1); }
-  function brandKeys() { return E.groupKeys(S).filter(function (k) { return E.groupMembers(S, k).length > 1; }); }
+  function brandGroup(p) { return !!(p && p.group && !E.FIXED_GROUPS[p.group] && E.groupMembers(S, p.group).length > 1); }
+  function brandKeys() { return E.groupKeys(S).filter(function (k) { return !E.FIXED_GROUPS[k] && E.groupMembers(S, k).length > 1; }); }
+  /* produto de um grupo fixo (sabão em barra) que não é o econômico: só entra na venda se lançado à mão */
+  function manualOnly(p) { var fp = p && p.group && E.fixedProduct(S, p.group); return !!(fp && fp.id !== p.id); }
   function saleQty() { var q = E.parseNum(ui.sale.qty); return isNaN(q) ? 0 : q; }
 
   function groupLabel(k) { return E.GROUPS[k].toLowerCase(); }
@@ -800,14 +802,14 @@
     brandKeys().forEach(function (k) { steps.push({ t: 'g', k: k }); E.groupMembers(S, k).forEach(function (p) { seen[p.id] = 1; }); });
     S.products.forEach(function (p) {
       if (seen[p.id] || (p.inactive && !(E.num(d.items[p.id]) > 0))) return;
-      if (E.num(d.items[p.id]) > 0 || E.num(p.perBasket) > 0) steps.push({ t: 'p', id: p.id });
+      if (E.num(d.items[p.id]) > 0 || (E.num(p.perBasket) > 0 && !manualOnly(p))) steps.push({ t: 'p', id: p.id });
     });
     return steps;
   }
   function pdvOthers() {
     var d = ui.sale, seen = {};
     brandKeys().forEach(function (k) { E.groupMembers(S, k).forEach(function (p) { seen[p.id] = 1; }); });
-    return S.products.filter(function (p) { return !seen[p.id] && !p.inactive && !(E.num(d.items[p.id]) > 0) && !(E.num(p.perBasket) > 0); }).sort(byName);
+    return S.products.filter(function (p) { return !seen[p.id] && !p.inactive && !(E.num(d.items[p.id]) > 0) && (manualOnly(p) || !(E.num(p.perBasket) > 0)); }).sort(byName);
   }
   function pdvQtyHTML(p, d, stock, big) {
     var per = E.num(d.items[p.id]), need = E.round2(saleQty() * per), have = stock[p.id], bad = per > 0 && need > have + 1e-9;
@@ -1031,6 +1033,23 @@
     return list.filter(function (x) { return x.date === d; }).map(function (x) { return { saleId: sale.id, parcelId: p.id, amount: x.amount, method: x.method, date: x.date }; });
   }
 
+  /* histórico de pagamentos do cliente: tudo o que ele já pagou, do mais recente ao mais antigo */
+  function custPayHistoryHTML(sales) {
+    var hoje = E.today(), rows = [], total = 0;
+    sales.forEach(function (s) {
+      s.parcels.forEach(function (p) {
+        E.paysOf(s, p, hoje).forEach(function (x) { rows.push({ date: x.date, amount: x.amount, method: x.method, kind: p.kind, due: p.due, sale: s.date }); total = E.round2(total + x.amount); });
+      });
+    });
+    var h = '<section class="card" id="a-hist"><h2>Histórico de pagamentos <small>(' + rows.length + ')</small></h2>';
+    if (!rows.length) return h + '<p class="sub"><small>Nenhum pagamento recebido deste cliente ainda.</small></p></section>';
+    rows.sort(function (a, b) { return a.date < b.date ? 1 : a.date > b.date ? -1 : 0; });
+    h += '<p class="sub"><small>Total já pago: <b>' + E.money(total) + '</b></small></p><div class="crows">' + rows.map(function (r) {
+      var what = r.kind === 'entrada' ? 'Entrada · venda de ' + E.fdate(r.sale) : r.kind === 'avista' ? 'À vista · venda de ' + E.fdate(r.sale) : 'Parcela de ' + E.fdate(r.due);
+      return '<div class="prow"><span class="pn"><b>' + E.fdate(r.date) + '</b><small>' + esc(what) + ' · ' + esc(r.method ? (r.method === 'pix' ? 'Pix' : 'Dinheiro') : 'Sem forma informada') + '</small></span><span class="pv"><b>' + E.money(r.amount) + '</b></span></div>';
+    }).join('') + '</div></section>';
+    return h;
+  }
   /* baixa de parcela: um só diálogo, venha do botão da parcela ou da ficha do cliente.
      O valor pode passar da parcela escolhida; o que sobra abate as próximas parcelas em aberto do cliente. */
   function openReceive(customerId, firstParcelId) {
@@ -1588,6 +1607,7 @@
             E.parcelStatus(x.parcel).map(function (st) { return badge(st.cls, st.text); }).join(' ') + '</span></div>';
         }).join('') + '</div></section>';
     }
+    h += custPayHistoryHTML(sales);
     h += '<section class="card"><h2>Compras <small>(' + sales.length + ')</small></h2>';
     h += sales.length ? '<div class="crows">' + sales.map(function (x) {
       return '<button type="button" class="crow" data-act="open-sale" data-id="' + x.id + '"><span class="cn"><b>' + E.fdate(x.date) + '</b><small>' + fin(x.qty) + ' ' + plural(x.qty, 'cesta', 'cestas') + '</small></span><span class="cv"><b>' + E.money(E.saleTotal(x)) + '</b>' + saleStatusBadge(x, hoje) + '</span><i aria-hidden="true">›</i></button>';

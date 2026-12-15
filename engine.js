@@ -275,6 +275,14 @@
     // sem total definido nos Padrões: a maior quantidade padrão entre as marcas (as marcas se alternam, não se somam)
     return groupMembers(state, key).reduce(function (a, p) { return Math.max(a, num(p.perBasket)); }, 0);
   }
+  /* grupos sem escolha de marca na venda: entra sempre o produto "econômico" (ou o principal) e o resto se lança à mão */
+  var FIXED_GROUPS = { sabao: 1 };
+  function fixedProduct(state, key) {
+    if (!FIXED_GROUPS[key]) return null;
+    var mem = groupMembers(state, key);
+    return mem.filter(function (p) { return /econ[oô]mic/i.test(p.name); })[0] ||
+      mem.slice().sort(function (a, b) { return num(b.perBasket) - num(a.perBasket); })[0] || null;
+  }
   function groupUnit(state, key) { var m = groupMembers(state, key); return m.length ? m[0].unit : 'un'; }
 
 
@@ -902,6 +910,12 @@
     var items = defaultItems(state);
     if (customer && customer.mods) Object.keys(customer.mods).forEach(function (pid) { if (byId(state.products, pid)) items[pid] = num(customer.mods[pid]); });
     if (riceMode && riceMode !== 'mix') setGroupMode(state, 'arroz', riceMode, items);
+    Object.keys(FIXED_GROUPS).forEach(function (k) {
+      var fp = fixedProduct(state, k); if (!fp) return;
+      var tot = groupTotal(state, k);
+      groupMembers(state, k).forEach(function (p) { delete items[p.id]; });
+      if (tot > 0) items[fp.id] = tot;
+    });
     return items;
   }
 
@@ -926,7 +940,7 @@
     var grps = groupKeys(state).map(function (key) {
       var tot = groupTotal(state, key), unit = groupUnit(state, key);
       var sum = groupMembers(state, key).reduce(function (a, p) { return a + num(items[p.id]); }, 0);
-      var ok = !(tot > 0) || groupMembers(state, key).length < 2 || Math.abs(sum - tot) < 1e-6; // com uma marca só, a quantidade é livre
+      var ok = !(tot > 0) || groupMembers(state, key).length < 2 || !!FIXED_GROUPS[key] || Math.abs(sum - tot) < 1e-6; // com uma marca só, a quantidade é livre
       if (!ok) errors.push('O ' + GROUPS[key].toLowerCase() + ' da cesta deve somar ' + fnum(tot) + ' ' + unit + ' (hoje soma ' + fnum(sum) + ' ' + unit + ').');
       return { key: key, name: GROUPS[key], sum: sum, total: tot, unit: unit, ok: ok };
     });
@@ -1785,7 +1799,7 @@
     derive: derive, statusOf: statusOf, dashboard: dashboard, periodRange: periodRange, variation: variation, monthAdd: monthAdd, unitCost: unitCost, priceHistory: priceHistory, priceBoard: priceBoard, knownPlaces: knownPlaces, normText: normText, defaultItems: defaultItems, basketCost: basketCost, setPayDate: setPayDate, planner: planner, planDefaults: planDefaults, PLAN_TERMS: PLAN_TERMS, setDue: setDue, swapAdvice: swapAdvice, receiptsMetrics: receiptsMetrics,
     replenish: replenish, lastSupplier: lastSupplier,
     recebido: recebido, aberto: aberto, isOpen: isOpen, isOverdue: isOverdue, allParcels: allParcels,
-    customerBalance: customerBalance, lateSummary: lateSummary, receiveForCustomer: receiveForCustomer, planReceive: planReceive, receiveOrder: receiveOrder,
+    customerBalance: customerBalance, lateSummary: lateSummary, receiveForCustomer: receiveForCustomer, fixedProduct: fixedProduct, FIXED_GROUPS: FIXED_GROUPS, planReceive: planReceive, receiveOrder: receiveOrder,
     receiveParcel: receiveParcel, billPaid: billPaid, billOpen: billOpen, billIsOpen: billIsOpen, payBill: payBill, payBillSplit: payBillSplit, undoBill: undoBill, billStatus: billStatus, payablesSummary: payablesSummary, cashflow: cashflow, cashLedger: cashLedger, cashByMethod: cashByMethod, setMethod: setMethod, ownerCapital: ownerCapital, expensesSummary: expensesSummary, EXPENSE_CATS: EXPENSE_CATS, purchaseTotal: purchaseTotal, shoppingPlan: shoppingPlan, paysOf: paysOf, splitPay: splitPay, methodName: methodName, METHODS: METHODS, undoParcel: undoParcel, parcelStatus: parcelStatus, buildParcels: buildParcels,
     isRice: isRice, GROUPS: GROUPS, groupMembers: groupMembers, groupReq: groupReq, groupKeys: groupKeys, groupTotal: groupTotal, groupUnit: groupUnit, detectGroup: detectGroup, setGroupMode: setGroupMode, buildSaleItems: buildSaleItems, diffMods: diffMods, checkSale: checkSale, makeSale: makeSale,
     saleTotal: saleTotal, saleProfit: saleProfit, cash: cash, monthlyFlow: monthlyFlow, nextParcels: nextParcels,
