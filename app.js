@@ -138,11 +138,11 @@
   var PREV_KEY = KEY + ':prev';
   function savePrev(reason) { try { localStorage.setItem(PREV_KEY, JSON.stringify({ when: new Date().toISOString(), reason: reason, state: S })); } catch (e) { /* ignore */ } }
   function loadPrev() { try { var r = localStorage.getItem(PREV_KEY); return r ? JSON.parse(r) : null; } catch (e) { return null; } }
-  function applyRemote(remoteState) {
+  function applyRemote(remoteState, hadLocal) {
     savePrev('antes de a nuvem atualizar este aparelho');
     S = E.migrate({ v: 1, state: remoteState });
     ui.sale = ui.purch = ui.cust = ui.sup = ui.prod = ui.adj = null;
-    writeNow(); render(); toast('Dados atualizados pela nuvem.');
+    writeNow(); render(); toast(hadLocal ? 'A nuvem tinha dados mais novos e foi mantida. O que estava só neste aparelho ficou guardado em Dados e backup.' : 'Dados atualizados pela nuvem.');
   }
 
   /* ---------- tela de entrada ---------- */

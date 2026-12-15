@@ -149,13 +149,13 @@
     if (!validEnvelope(row.state)) { var e = new Error('formato'); e.format = true; throw e; }
     if (row.rev === meta.rev) return meta.dirty ? patchRow(tk) : done();
     if (!meta.dirty) { applyRemote(row); return done(); }
-    conflictRow = row;
-    setStatus('conflict', 'Este aparelho e a nuvem foram alterados separadamente. Escolha qual versão manter.');
-    return null;
+    // a nuvem é a fonte dos dados: quando as duas pontas mudaram, vale a nuvem e o que estava só neste aparelho fica guardado como cópia
+    lsSet(K_BKP, { when: new Date().toISOString(), from: 'este aparelho', data: envelope(clone(cfg.getState())) });
+    applyRemote(row, true); return done();
   }
 
-  function applyRemote(row) {
-    cfg.applyRemote(row.state.state);
+  function applyRemote(row, hadLocal) {
+    cfg.applyRemote(row.state.state, !!hadLocal);
     meta.rev = row.rev; meta.dirty = false; meta.last = Date.now(); saveMeta();
   }
   function done() { meta.last = Date.now(); saveMeta(); retryN = 0; retried401 = false; setStatus(meta.dirty ? 'pending' : 'ok'); return null; }
@@ -287,11 +287,12 @@
     root.addEventListener('online', function () { retryN = 0; sync(); });
     root.addEventListener('offline', function () { if (session) setStatus('offline'); });
     root.document.addEventListener('visibilitychange', function () {
-      if (root.document.visibilityState === 'visible' && session && Date.now() - lastTry > 15000) sync();
+      if (root.document.visibilityState === 'visible' && session && Date.now() - lastTry > 3000) sync();
     });
+    root.addEventListener('focus', function () { if (session && Date.now() - lastTry > 3000) sync(); });
     setInterval(function () {
-      if (session && root.document.visibilityState === 'visible' && Date.now() - lastTry > 55000) sync();
-    }, 60000);
+      if (session && root.document.visibilityState === 'visible' && Date.now() - lastTry > 25000) sync();
+    }, 30000);
   }
 
   root.Sync = {
