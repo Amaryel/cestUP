@@ -21,6 +21,17 @@
     var p = String(iso).split('-').map(Number);
     return new Date(Date.UTC(p[0], p[1] - 1, p[2] + n)).toISOString().slice(0, 10);
   }
+  /* primeira data, a partir de iso (inclusive), que cai no dia preferido do mês (dia 31 vira o último dia dos meses curtos) */
+  function nextPayDay(iso, day) {
+    day = Math.round(Number(day));
+    if (!(day >= 1 && day <= 31) || !/^\d{4}-\d{2}-\d{2}$/.test(String(iso))) return iso;
+    var p = String(iso).split('-').map(Number), y = p[0], m = p[1] - 1;
+    for (var i = 0; i < 2; i++) {
+      var last = new Date(Date.UTC(y, m + 1, 0)).getUTCDate(), d = new Date(Date.UTC(y, m, Math.min(day, last))).toISOString().slice(0, 10);
+      if (d >= iso) return d; m++;
+    }
+    return iso;
+  }
   function daysBetween(a, b) { return Math.round((parseISO(b) - parseISO(a)) / 864e5); }
   function validISO(iso) { return /^\d{4}-\d{2}-\d{2}$/.test(String(iso || '')); }
 
@@ -93,7 +104,7 @@
     return {
       settings: Object.assign({}, DEFAULT_SETTINGS),
       customers: [], suppliers: [], products: defaultProducts(),
-      purchases: [], sales: [], adjustments: [], counts: [], quotes: [], payables: [], withdrawals: [], contributions: [], cashFixes: [], expenses: [], lists: []
+      purchases: [], sales: [], adjustments: [], counts: [], quotes: [], payables: [], withdrawals: [], contributions: [], cashFixes: [], transfers: [], expenses: [], lists: []
     };
   }
 
@@ -157,7 +168,7 @@
       if (c.mods && typeof c.mods === 'object') Object.keys(c.mods).forEach(function (k) { mods[k] = Math.max(0, num(c.mods[k])); });
       var brands = {};
       if (c.brands && typeof c.brands === 'object') Object.keys(c.brands).forEach(function (k) { var t = String(c.brands[k] || '').trim().slice(0, 60); if (t) brands[k] = t; });
-      return { id: c.id || uid(), name: String(c.name || 'Cliente'), phone: String(c.phone || ''), address: String(c.address || ''), note: String(c.note || ''), mods: mods, brands: brands };
+      return { id: c.id || uid(), name: String(c.name || 'Cliente'), phone: String(c.phone || ''), address: String(c.address || ''), note: String(c.note || ''), mods: mods, brands: brands, payDay: (function (n) { n = Math.round(Number(n)); return n >= 1 && n <= 31 ? n : 0; })(c.payDay) };
     });
 
     out.purchases = (Array.isArray(st.purchases) ? st.purchases : []).map(function (pu) {
@@ -195,6 +206,10 @@
         }) };
     });
     // dinheiro que o dono colocou no negócio
+    /* depósitos: dinheiro físico que virou saldo Pix (não muda o total do caixa) */
+    out.transfers = (Array.isArray(st.transfers) ? st.transfers : []).filter(function (x) { return x && num(x.amount) > 0; }).map(function (x) {
+      return { id: x.id || uid(), date: validISO(x.date) ? x.date : today(), amount: round2(x.amount), note: String(x.note || '').slice(0, 120) };
+    });
     /* acertos do caixa: diferença entre o saldo do sistema e o que existe de verdade (fica registrada) */
     out.cashFixes = (Array.isArray(st.cashFixes) ? st.cashFixes : []).filter(function (x) { return x && (x.method === 'pix' || x.method === 'dinheiro' || x.method === 'outro') && Math.abs(num(x.delta)) >= 0.005; }).map(function (x) {
       return { id: x.id || uid(), date: validISO(x.date) ? x.date : today(), method: x.method, delta: round2(x.delta), before: round2(x.before), informed: round2(x.informed), note: String(x.note || '').slice(0, 120) };
@@ -264,7 +279,7 @@
     });
     out.v = 1;
     delete out.v;
-    out.customers.forEach(function (c) { c.brands = c.brands || {}; });
+    out.customers.forEach(function (c) { c.brands = c.brands || {}; c.payDay = c.payDay || 0; });
     return out;
   }
 
@@ -780,6 +795,17 @@
     return { count: count, sum: round2(sum) };
   }
 
+  /* leva os vencimentos das parcelas em aberto do cliente para o dia preferido (nunca antecipa) */
+  function rescheduleToPayDay(state, customerId) {
+    var c = byId(state.customers, customerId), n = 0;
+    if (!c || !c.payDay) return 0;
+    allParcels(state).forEach(function (r) {
+      if (r.customerId !== customerId || !isOpen(r.parcel)) return;
+      var nd = nextPayDay(r.parcel.due, c.payDay);
+      if (nd !== r.parcel.due) { r.parcel.due = nd; n++; }
+    });
+    return n;
+  }
   /* abate primeiro as parcelas abertas mais antigas */
   /* parcelas em aberto do cliente na ordem de baixa: a escolhida primeiro (se houver), depois as mais antigas */
   function receiveOrder(state, customerId, firstId) {
@@ -904,7 +930,7 @@
     if (rest <= 0.004) return { parcels: parcels };
     // vencimentos escolhidos (o.dues, na ordem das parcelas em aberto) valem no lugar dos padrões
     var dues = Array.isArray(o.dues) ? o.dues : [];
-    function dueAt(i, def) { return validISO(dues[i]) ? dues[i] : def; }
+    function dueAt(i, def) { return validISO(dues[i]) ? dues[i] : (o.payDay && def ? nextPayDay(def, o.payDay) : def); }
     if (term === '30-60') {
       var p1 = Math.floor(rest * 100 / 2 + 1e-9) / 100, p2 = round2(rest - p1);
       parcels.push(mk(dueAt(0, addDays(date, 30)), p1, false));
@@ -912,7 +938,7 @@
     } else if (term === '30') {
       parcels.push(mk(dueAt(0, addDays(date, 30)), rest, false));
     } else if (term === 'fiado') {
-      var fd = dueAt(0, o.fiadoDue);
+      var fd = validISO(dues[0]) ? dues[0] : o.fiadoDue;
       if (!validISO(fd)) return { error: 'Informe o vencimento do fiado.' };
       parcels.push(mk(fd, rest, false));
     } else return { error: 'Prazo inválido.' };
@@ -998,7 +1024,7 @@
     var cerr = input.allowShort ? chk.errors.filter(function (m) { return m.indexOf('Estoque insuficiente') !== 0; }) : chk.errors;
     if (cerr.length) return { errors: chk.errors };
     var total = round2(qty * input.price);
-    var pr = buildParcels({ total: total, term: input.term, date: input.date, entrada: input.entrada, fiadoDue: input.fiadoDue, dues: input.dues, pay: input.pay });
+    var pr = buildParcels({ payDay: customer ? customer.payDay : 0, total: total, term: input.term, date: input.date, entrada: input.entrada, fiadoDue: input.fiadoDue, dues: input.dues, pay: input.pay });
     if (pr.error) return { errors: [pr.error] };
     var newCustomer = null;
     if (!customer) {
@@ -1363,6 +1389,7 @@
     (state.expenses || []).forEach(function (x) { if (x.from !== 'pessoal') m[k(x.method)].out += x.amount; });
     (state.withdrawals || []).forEach(function (w) { m[k(w.method)].out += w.amount; });
     (state.cashFixes || []).forEach(function (x) { if (x.delta > 0) m[k(x.method)].in += x.delta; else m[k(x.method)].out -= x.delta; });
+    (state.transfers || []).forEach(function (x) { m.dinheiro.out += x.amount; m.pix.in += x.amount; });
     var r = { balance: 0 };
     ['pix', 'dinheiro', 'outro'].forEach(function (q) { r[q] = { in: round2(m[q].in), out: round2(m[q].out), balance: round2(m[q].in - m[q].out) }; r.balance = round2(r.balance + r[q].balance); });
     return r;
@@ -1400,6 +1427,10 @@
       add(x.date, 'acerto', 'Acerto de caixa · ' + methodName(x.method === 'outro' ? '' : x.method) + (x.note ? ' · ' + x.note : ''), x.delta, null, null, { k: 'fix', id: x.id });
       rows[rows.length - 1].method = METHODS[x.method] ? x.method : '';
     });
+    (state.transfers || []).forEach(function (x) {
+      add(x.date, 'deposito', 'Depósito · dinheiro → Pix' + (x.note ? ' · ' + x.note : ''), -x.amount, null, null, { k: 'tr', id: x.id }); rows[rows.length - 1].method = 'dinheiro';
+      add(x.date, 'deposito', 'Depósito · dinheiro → Pix' + (x.note ? ' · ' + x.note : ''), x.amount, null, null, { k: 'tr', id: x.id }); rows[rows.length - 1].method = 'pix';
+    });
     // na mesma data: entradas antes das saídas, para o saldo nunca parecer negativo à toa
     rows.sort(function (a, b) { return a.date < b.date ? -1 : a.date > b.date ? 1 : (b.amount > 0) - (a.amount > 0) || a.seq - b.seq; });
     var bal = 0;
@@ -1427,6 +1458,16 @@
       state.cashFixes.push(x); made.push(x);
     });
     return made;
+  }
+  /* depósito: tira do dinheiro e coloca no Pix (o total em caixa não muda). Retorna { error } ou { transfer } */
+  function depositCash(state, amount, date, hoje) {
+    amount = round2(amount);
+    if (!(amount > 0)) return { error: 'Informe o valor depositado.' };
+    var din = cashByMethod(state, hoje).dinheiro.balance;
+    if (amount > din + 0.004) return { error: 'Você só tem ' + money(din) + ' em dinheiro no sistema. Se o valor real é outro, use "Acertar o caixa" primeiro.' };
+    var x = { id: uid(), date: validISO(date) ? date : today(), amount: amount, note: '' };
+    (state.transfers = state.transfers || []).push(x);
+    return { transfer: x };
   }
   /* define Pix/dinheiro num lançamento do caixa (ref vem de cashLedger). Retorna true se alterou. */
   function setMethod(state, ref, method) {
@@ -1866,7 +1907,7 @@
     derive: derive, statusOf: statusOf, dashboard: dashboard, periodRange: periodRange, variation: variation, monthAdd: monthAdd, unitCost: unitCost, priceHistory: priceHistory, priceBoard: priceBoard, knownPlaces: knownPlaces, normText: normText, defaultItems: defaultItems, basketCost: basketCost, setPayDate: setPayDate, planner: planner, planDefaults: planDefaults, PLAN_TERMS: PLAN_TERMS, setDue: setDue, swapAdvice: swapAdvice, receiptsMetrics: receiptsMetrics,
     replenish: replenish, lastSupplier: lastSupplier,
     recebido: recebido, aberto: aberto, isOpen: isOpen, isOverdue: isOverdue, allParcels: allParcels,
-    customerBalance: customerBalance, lateSummary: lateSummary, receiveForCustomer: receiveForCustomer, planCashFix: planCashFix, applyCashFix: applyCashFix, tidyOnce: tidyOnce, brandLabel: brandLabel, fixedProduct: fixedProduct, FIXED_GROUPS: FIXED_GROUPS, planReceive: planReceive, receiveOrder: receiveOrder,
+    customerBalance: customerBalance, lateSummary: lateSummary, receiveForCustomer: receiveForCustomer, depositCash: depositCash, nextPayDay: nextPayDay, rescheduleToPayDay: rescheduleToPayDay, planCashFix: planCashFix, applyCashFix: applyCashFix, tidyOnce: tidyOnce, brandLabel: brandLabel, fixedProduct: fixedProduct, FIXED_GROUPS: FIXED_GROUPS, planReceive: planReceive, receiveOrder: receiveOrder,
     receiveParcel: receiveParcel, billPaid: billPaid, billOpen: billOpen, billIsOpen: billIsOpen, payBill: payBill, payBillSplit: payBillSplit, undoBill: undoBill, billStatus: billStatus, payablesSummary: payablesSummary, cashflow: cashflow, cashLedger: cashLedger, cashByMethod: cashByMethod, setMethod: setMethod, ownerCapital: ownerCapital, expensesSummary: expensesSummary, EXPENSE_CATS: EXPENSE_CATS, purchaseTotal: purchaseTotal, shoppingPlan: shoppingPlan, paysOf: paysOf, splitPay: splitPay, methodName: methodName, METHODS: METHODS, undoParcel: undoParcel, parcelStatus: parcelStatus, buildParcels: buildParcels,
     isRice: isRice, GROUPS: GROUPS, groupMembers: groupMembers, groupReq: groupReq, groupKeys: groupKeys, groupTotal: groupTotal, groupUnit: groupUnit, detectGroup: detectGroup, setGroupMode: setGroupMode, buildSaleItems: buildSaleItems, diffMods: diffMods, checkSale: checkSale, makeSale: makeSale,
     saleTotal: saleTotal, saleProfit: saleProfit, cash: cash, monthlyFlow: monthlyFlow, nextParcels: nextParcels,

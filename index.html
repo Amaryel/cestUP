@@ -1213,6 +1213,17 @@ button.cf-row.link .chev { color: var(--muted); font-style: normal; font-size: 1
     var p = String(iso).split('-').map(Number);
     return new Date(Date.UTC(p[0], p[1] - 1, p[2] + n)).toISOString().slice(0, 10);
   }
+  /* primeira data, a partir de iso (inclusive), que cai no dia preferido do mês (dia 31 vira o último dia dos meses curtos) */
+  function nextPayDay(iso, day) {
+    day = Math.round(Number(day));
+    if (!(day >= 1 && day <= 31) || !/^\d{4}-\d{2}-\d{2}$/.test(String(iso))) return iso;
+    var p = String(iso).split('-').map(Number), y = p[0], m = p[1] - 1;
+    for (var i = 0; i < 2; i++) {
+      var last = new Date(Date.UTC(y, m + 1, 0)).getUTCDate(), d = new Date(Date.UTC(y, m, Math.min(day, last))).toISOString().slice(0, 10);
+      if (d >= iso) return d; m++;
+    }
+    return iso;
+  }
   function daysBetween(a, b) { return Math.round((parseISO(b) - parseISO(a)) / 864e5); }
   function validISO(iso) { return /^\d{4}-\d{2}-\d{2}$/.test(String(iso || '')); }
 
@@ -1285,7 +1296,7 @@ button.cf-row.link .chev { color: var(--muted); font-style: normal; font-size: 1
     return {
       settings: Object.assign({}, DEFAULT_SETTINGS),
       customers: [], suppliers: [], products: defaultProducts(),
-      purchases: [], sales: [], adjustments: [], counts: [], quotes: [], payables: [], withdrawals: [], contributions: [], cashFixes: [], expenses: [], lists: []
+      purchases: [], sales: [], adjustments: [], counts: [], quotes: [], payables: [], withdrawals: [], contributions: [], cashFixes: [], transfers: [], expenses: [], lists: []
     };
   }
 
@@ -1349,7 +1360,7 @@ button.cf-row.link .chev { color: var(--muted); font-style: normal; font-size: 1
       if (c.mods && typeof c.mods === 'object') Object.keys(c.mods).forEach(function (k) { mods[k] = Math.max(0, num(c.mods[k])); });
       var brands = {};
       if (c.brands && typeof c.brands === 'object') Object.keys(c.brands).forEach(function (k) { var t = String(c.brands[k] || '').trim().slice(0, 60); if (t) brands[k] = t; });
-      return { id: c.id || uid(), name: String(c.name || 'Cliente'), phone: String(c.phone || ''), address: String(c.address || ''), note: String(c.note || ''), mods: mods, brands: brands };
+      return { id: c.id || uid(), name: String(c.name || 'Cliente'), phone: String(c.phone || ''), address: String(c.address || ''), note: String(c.note || ''), mods: mods, brands: brands, payDay: (function (n) { n = Math.round(Number(n)); return n >= 1 && n <= 31 ? n : 0; })(c.payDay) };
     });
 
     out.purchases = (Array.isArray(st.purchases) ? st.purchases : []).map(function (pu) {
@@ -1387,6 +1398,10 @@ button.cf-row.link .chev { color: var(--muted); font-style: normal; font-size: 1
         }) };
     });
     // dinheiro que o dono colocou no negócio
+    /* depósitos: dinheiro físico que virou saldo Pix (não muda o total do caixa) */
+    out.transfers = (Array.isArray(st.transfers) ? st.transfers : []).filter(function (x) { return x && num(x.amount) > 0; }).map(function (x) {
+      return { id: x.id || uid(), date: validISO(x.date) ? x.date : today(), amount: round2(x.amount), note: String(x.note || '').slice(0, 120) };
+    });
     /* acertos do caixa: diferença entre o saldo do sistema e o que existe de verdade (fica registrada) */
     out.cashFixes = (Array.isArray(st.cashFixes) ? st.cashFixes : []).filter(function (x) { return x && (x.method === 'pix' || x.method === 'dinheiro' || x.method === 'outro') && Math.abs(num(x.delta)) >= 0.005; }).map(function (x) {
       return { id: x.id || uid(), date: validISO(x.date) ? x.date : today(), method: x.method, delta: round2(x.delta), before: round2(x.before), informed: round2(x.informed), note: String(x.note || '').slice(0, 120) };
@@ -1456,7 +1471,7 @@ button.cf-row.link .chev { color: var(--muted); font-style: normal; font-size: 1
     });
     out.v = 1;
     delete out.v;
-    out.customers.forEach(function (c) { c.brands = c.brands || {}; });
+    out.customers.forEach(function (c) { c.brands = c.brands || {}; c.payDay = c.payDay || 0; });
     return out;
   }
 
@@ -1972,6 +1987,17 @@ button.cf-row.link .chev { color: var(--muted); font-style: normal; font-size: 1
     return { count: count, sum: round2(sum) };
   }
 
+  /* leva os vencimentos das parcelas em aberto do cliente para o dia preferido (nunca antecipa) */
+  function rescheduleToPayDay(state, customerId) {
+    var c = byId(state.customers, customerId), n = 0;
+    if (!c || !c.payDay) return 0;
+    allParcels(state).forEach(function (r) {
+      if (r.customerId !== customerId || !isOpen(r.parcel)) return;
+      var nd = nextPayDay(r.parcel.due, c.payDay);
+      if (nd !== r.parcel.due) { r.parcel.due = nd; n++; }
+    });
+    return n;
+  }
   /* abate primeiro as parcelas abertas mais antigas */
   /* parcelas em aberto do cliente na ordem de baixa: a escolhida primeiro (se houver), depois as mais antigas */
   function receiveOrder(state, customerId, firstId) {
@@ -2096,7 +2122,7 @@ button.cf-row.link .chev { color: var(--muted); font-style: normal; font-size: 1
     if (rest <= 0.004) return { parcels: parcels };
     // vencimentos escolhidos (o.dues, na ordem das parcelas em aberto) valem no lugar dos padrões
     var dues = Array.isArray(o.dues) ? o.dues : [];
-    function dueAt(i, def) { return validISO(dues[i]) ? dues[i] : def; }
+    function dueAt(i, def) { return validISO(dues[i]) ? dues[i] : (o.payDay && def ? nextPayDay(def, o.payDay) : def); }
     if (term === '30-60') {
       var p1 = Math.floor(rest * 100 / 2 + 1e-9) / 100, p2 = round2(rest - p1);
       parcels.push(mk(dueAt(0, addDays(date, 30)), p1, false));
@@ -2104,7 +2130,7 @@ button.cf-row.link .chev { color: var(--muted); font-style: normal; font-size: 1
     } else if (term === '30') {
       parcels.push(mk(dueAt(0, addDays(date, 30)), rest, false));
     } else if (term === 'fiado') {
-      var fd = dueAt(0, o.fiadoDue);
+      var fd = validISO(dues[0]) ? dues[0] : o.fiadoDue;
       if (!validISO(fd)) return { error: 'Informe o vencimento do fiado.' };
       parcels.push(mk(fd, rest, false));
     } else return { error: 'Prazo inválido.' };
@@ -2190,7 +2216,7 @@ button.cf-row.link .chev { color: var(--muted); font-style: normal; font-size: 1
     var cerr = input.allowShort ? chk.errors.filter(function (m) { return m.indexOf('Estoque insuficiente') !== 0; }) : chk.errors;
     if (cerr.length) return { errors: chk.errors };
     var total = round2(qty * input.price);
-    var pr = buildParcels({ total: total, term: input.term, date: input.date, entrada: input.entrada, fiadoDue: input.fiadoDue, dues: input.dues, pay: input.pay });
+    var pr = buildParcels({ payDay: customer ? customer.payDay : 0, total: total, term: input.term, date: input.date, entrada: input.entrada, fiadoDue: input.fiadoDue, dues: input.dues, pay: input.pay });
     if (pr.error) return { errors: [pr.error] };
     var newCustomer = null;
     if (!customer) {
@@ -2555,6 +2581,7 @@ button.cf-row.link .chev { color: var(--muted); font-style: normal; font-size: 1
     (state.expenses || []).forEach(function (x) { if (x.from !== 'pessoal') m[k(x.method)].out += x.amount; });
     (state.withdrawals || []).forEach(function (w) { m[k(w.method)].out += w.amount; });
     (state.cashFixes || []).forEach(function (x) { if (x.delta > 0) m[k(x.method)].in += x.delta; else m[k(x.method)].out -= x.delta; });
+    (state.transfers || []).forEach(function (x) { m.dinheiro.out += x.amount; m.pix.in += x.amount; });
     var r = { balance: 0 };
     ['pix', 'dinheiro', 'outro'].forEach(function (q) { r[q] = { in: round2(m[q].in), out: round2(m[q].out), balance: round2(m[q].in - m[q].out) }; r.balance = round2(r.balance + r[q].balance); });
     return r;
@@ -2592,6 +2619,10 @@ button.cf-row.link .chev { color: var(--muted); font-style: normal; font-size: 1
       add(x.date, 'acerto', 'Acerto de caixa · ' + methodName(x.method === 'outro' ? '' : x.method) + (x.note ? ' · ' + x.note : ''), x.delta, null, null, { k: 'fix', id: x.id });
       rows[rows.length - 1].method = METHODS[x.method] ? x.method : '';
     });
+    (state.transfers || []).forEach(function (x) {
+      add(x.date, 'deposito', 'Depósito · dinheiro → Pix' + (x.note ? ' · ' + x.note : ''), -x.amount, null, null, { k: 'tr', id: x.id }); rows[rows.length - 1].method = 'dinheiro';
+      add(x.date, 'deposito', 'Depósito · dinheiro → Pix' + (x.note ? ' · ' + x.note : ''), x.amount, null, null, { k: 'tr', id: x.id }); rows[rows.length - 1].method = 'pix';
+    });
     // na mesma data: entradas antes das saídas, para o saldo nunca parecer negativo à toa
     rows.sort(function (a, b) { return a.date < b.date ? -1 : a.date > b.date ? 1 : (b.amount > 0) - (a.amount > 0) || a.seq - b.seq; });
     var bal = 0;
@@ -2619,6 +2650,16 @@ button.cf-row.link .chev { color: var(--muted); font-style: normal; font-size: 1
       state.cashFixes.push(x); made.push(x);
     });
     return made;
+  }
+  /* depósito: tira do dinheiro e coloca no Pix (o total em caixa não muda). Retorna { error } ou { transfer } */
+  function depositCash(state, amount, date, hoje) {
+    amount = round2(amount);
+    if (!(amount > 0)) return { error: 'Informe o valor depositado.' };
+    var din = cashByMethod(state, hoje).dinheiro.balance;
+    if (amount > din + 0.004) return { error: 'Você só tem ' + money(din) + ' em dinheiro no sistema. Se o valor real é outro, use "Acertar o caixa" primeiro.' };
+    var x = { id: uid(), date: validISO(date) ? date : today(), amount: amount, note: '' };
+    (state.transfers = state.transfers || []).push(x);
+    return { transfer: x };
   }
   /* define Pix/dinheiro num lançamento do caixa (ref vem de cashLedger). Retorna true se alterou. */
   function setMethod(state, ref, method) {
@@ -3058,7 +3099,7 @@ button.cf-row.link .chev { color: var(--muted); font-style: normal; font-size: 1
     derive: derive, statusOf: statusOf, dashboard: dashboard, periodRange: periodRange, variation: variation, monthAdd: monthAdd, unitCost: unitCost, priceHistory: priceHistory, priceBoard: priceBoard, knownPlaces: knownPlaces, normText: normText, defaultItems: defaultItems, basketCost: basketCost, setPayDate: setPayDate, planner: planner, planDefaults: planDefaults, PLAN_TERMS: PLAN_TERMS, setDue: setDue, swapAdvice: swapAdvice, receiptsMetrics: receiptsMetrics,
     replenish: replenish, lastSupplier: lastSupplier,
     recebido: recebido, aberto: aberto, isOpen: isOpen, isOverdue: isOverdue, allParcels: allParcels,
-    customerBalance: customerBalance, lateSummary: lateSummary, receiveForCustomer: receiveForCustomer, planCashFix: planCashFix, applyCashFix: applyCashFix, tidyOnce: tidyOnce, brandLabel: brandLabel, fixedProduct: fixedProduct, FIXED_GROUPS: FIXED_GROUPS, planReceive: planReceive, receiveOrder: receiveOrder,
+    customerBalance: customerBalance, lateSummary: lateSummary, receiveForCustomer: receiveForCustomer, depositCash: depositCash, nextPayDay: nextPayDay, rescheduleToPayDay: rescheduleToPayDay, planCashFix: planCashFix, applyCashFix: applyCashFix, tidyOnce: tidyOnce, brandLabel: brandLabel, fixedProduct: fixedProduct, FIXED_GROUPS: FIXED_GROUPS, planReceive: planReceive, receiveOrder: receiveOrder,
     receiveParcel: receiveParcel, billPaid: billPaid, billOpen: billOpen, billIsOpen: billIsOpen, payBill: payBill, payBillSplit: payBillSplit, undoBill: undoBill, billStatus: billStatus, payablesSummary: payablesSummary, cashflow: cashflow, cashLedger: cashLedger, cashByMethod: cashByMethod, setMethod: setMethod, ownerCapital: ownerCapital, expensesSummary: expensesSummary, EXPENSE_CATS: EXPENSE_CATS, purchaseTotal: purchaseTotal, shoppingPlan: shoppingPlan, paysOf: paysOf, splitPay: splitPay, methodName: methodName, METHODS: METHODS, undoParcel: undoParcel, parcelStatus: parcelStatus, buildParcels: buildParcels,
     isRice: isRice, GROUPS: GROUPS, groupMembers: groupMembers, groupReq: groupReq, groupKeys: groupKeys, groupTotal: groupTotal, groupUnit: groupUnit, detectGroup: detectGroup, setGroupMode: setGroupMode, buildSaleItems: buildSaleItems, diffMods: diffMods, checkSale: checkSale, makeSale: makeSale,
     saleTotal: saleTotal, saleProfit: saleProfit, cash: cash, monthlyFlow: monthlyFlow, nextParcels: nextParcels,
@@ -4325,7 +4366,7 @@ button.cf-row.link .chev { color: var(--muted); font-style: normal; font-size: 1
     var d = ui.sale, qty = saleQty(), price = E.parseNum(d.price), entrada = E.parseNum(d.entrada);
     if (!(qty > 0) || isNaN(price)) return '<small>Informe cestas e preço para ver o parcelamento.</small>';
     var total = E.round2(qty * price);
-    var r = E.buildParcels({ total: total, term: d.term, date: d.date, entrada: isNaN(entrada) ? 0 : entrada, fiadoDue: d.fiadoDue });
+    var r = E.buildParcels({ payDay: salePayDay(), total: total, term: d.term, date: d.date, entrada: isNaN(entrada) ? 0 : entrada, fiadoDue: d.fiadoDue });
     if (r.error) return '<div class="msg bad">' + esc(r.error) + '</div>';
     var parts = r.parcels.map(function (p) {
       if (p.kind === 'avista') return 'recebido à vista ' + E.money(p.amount);
@@ -4635,6 +4676,7 @@ button.cf-row.link .chev { color: var(--muted); font-style: normal; font-size: 1
   }
 
   /* ---------- finalizar venda: pagamento, vencimentos e confirmação ---------- */
+  function salePayDay() { var c = ui.sale && E.byId(S.customers, ui.sale.customerId); return c ? c.payDay : 0; }
   function duesArr() { var arr = []; Object.keys(ui.sale.dues || {}).forEach(function (k) { arr[Number(k)] = ui.sale.dues[k]; }); return arr; }
   function shortOnly(errs) { return errs.length > 0 && errs.every(function (m) { return m.indexOf('Estoque insuficiente') === 0; }); }
   /* só falta estoque: oferece vender mesmo assim (o saldo fica negativo até a próxima conferência) */
@@ -4649,7 +4691,7 @@ button.cf-row.link .chev { color: var(--muted); font-style: normal; font-size: 1
   function ckParcelsHTML() {
     var d = ui.sale, total = saleTotalNow(), en = E.parseNum(d.entrada);
     if (!(total > 0)) return '';
-    var r = E.buildParcels({ total: total, term: d.term, date: d.date, entrada: isNaN(en) ? 0 : en, fiadoDue: d.fiadoDue, dues: duesArr() });
+    var r = E.buildParcels({ payDay: salePayDay(), total: total, term: d.term, date: d.date, entrada: isNaN(en) ? 0 : en, fiadoDue: d.fiadoDue, dues: duesArr() });
     if (r.error) return '<div class="msg bad" role="alert">' + esc(r.error) + '</div>';
     var open = r.parcels.filter(function (p) { return !p.paid; }), n = 0, h = '<div class="ck-pars">';
     r.parcels.forEach(function (p) {
@@ -4746,14 +4788,20 @@ button.cf-row.link .chev { color: var(--muted); font-style: normal; font-size: 1
   }
 
   /* ---------- CLIENTES ---------- */
-  function newCustDraft() { return { id: null, name: '', phone: '', address: '', note: '', vars: {}, modsStr: {} }; }
+  function newCustDraft() { return { id: null, name: '', phone: '', address: '', note: '', payDay: '', vars: {}, modsStr: {} }; }
   function custDraftFrom(c) {
     var ms = {}, vars = {};
     Object.keys(c.mods || {}).forEach(function (pid) { var p = prod(pid); if (p && !brandGroup(p)) ms[pid] = fin(c.mods[pid]); });
     brandKeys().forEach(function (k) {
       if (E.groupMembers(S, k).some(function (p) { return c.mods && c.mods[p.id] != null; })) { var m = E.detectGroup(S, k, c.mods || {}); if (m !== 'mix') vars[k] = m; }
     });
-    return { id: c.id, name: c.name, phone: c.phone, address: c.address, note: c.note, vars: vars, modsStr: ms };
+    return { id: c.id, name: c.name, phone: c.phone, address: c.address, note: c.note, payDay: c.payDay ? String(c.payDay) : '', vars: vars, modsStr: ms };
+  }
+  /* leva os vencimentos em aberto para o dia preferido do cliente (nunca antecipa) */
+  function reschedBtn(c, parcels) {
+    if (!c.payDay) return '';
+    var n = parcels.filter(function (x) { return E.nextPayDay(x.parcel.due, c.payDay) !== x.parcel.due; }).length;
+    return n ? '<button type="button" class="btn ghost" data-act="cust-resched" data-id="' + c.id + '" data-label="Levar ' + n + ' ' + plural(n, 'parcela', 'parcelas') + ' para o dia ' + c.payDay + '">Levar ' + n + ' ' + plural(n, 'parcela', 'parcelas') + ' para o dia ' + c.payDay + '</button>' : '';
   }
   function custPrefText(c) {
     var parts = [];
@@ -4804,14 +4852,14 @@ button.cf-row.link .chev { color: var(--muted); font-style: normal; font-size: 1
     var h = '<button type="button" class="back" data-act="close-cust">‹ Clientes</button>';
     h += '<section class="card"><h2>' + esc(c.name) + '</h2>' +
       '<div class="cinfo">' + (c.phone ? '<a href="tel:' + esc(String(c.phone).replace(/[^\d+]/g, '')) + '">' + esc(c.phone) + '</a>' : '<small>Sem telefone</small>') +
-      (c.address ? '<small>' + esc(c.address) + '</small>' : '') + (c.note ? '<small>' + esc(c.note) + '</small>' : '') + (pref ? '<small>Cesta própria: ' + esc(pref) + '</small>' : '') + '</div>' +
+      (c.address ? '<small>' + esc(c.address) + '</small>' : '') + (c.note ? '<small>' + esc(c.note) + '</small>' : '') + (c.payDay ? '<small>Recebe todo dia ' + c.payDay + '</small>' : '') + (pref ? '<small>Cesta própria: ' + esc(pref) + '</small>' : '') + '</div>' +
       '<div class="actions"><button class="btn small ghost" data-act="edit-cust" data-id="' + c.id + '">Editar cadastro</button>' +
       (c.phone ? '<a class="btn small ghost" target="_blank" rel="noopener" href="' + waLink(c.phone, '') + '">WhatsApp</a>' : '') + '</div></section>';
     h += '<section class="card"><div class="kpis three"><div class="kpi"><b>' + E.money(bal.open) + '</b><span>Em aberto</span></div>' +
       '<div class="kpi"><b style="color:' + (bal.late > 0 ? 'var(--bad)' : 'inherit') + '">' + E.money(bal.late) + '</b><span>Atrasado</span></div>' +
       '<div class="kpi"><b>' + E.money(bought) + '</b><span>Total comprado</span></div></div></section>';
     if (bal.open > 0) {
-      h += '<section class="card"><h2>Parcelas em aberto</h2><div class="actions" style="margin:0 0 10px"><button type="button" class="btn" data-act="recv-customer" data-id="' + c.id + '">Receber pagamento</button></div>' +
+      h += '<section class="card"><h2>Parcelas em aberto</h2><div class="actions" style="margin:0 0 10px"><button type="button" class="btn" data-act="recv-customer" data-id="' + c.id + '">Receber pagamento</button>' + reschedBtn(c, parcels) + '</div>' +
         '<div class="crows" style="margin-top:10px">' + parcels.map(function (x) {
           return '<div class="prow"><span class="pn"><b>' + E.money(E.aberto(x.parcel)) + '</b><small>Venda de ' + E.fdate(x.sale.date) + ' · vence ' + E.fdate(x.parcel.due) + '</small></span><span class="pv">' +
             E.parcelStatus(x.parcel).map(function (st) { return badge(st.cls, st.text); }).join(' ') + '</span></div>';
@@ -4836,6 +4884,7 @@ button.cf-row.link .chev { color: var(--muted); font-style: normal; font-size: 1
         '<div class="row"><div class="field"><label for="c-phone">Telefone</label><input id="c-phone" type="tel" data-bind="cust.phone" value="' + esc(cd.phone) + '"></div>' +
         '<div class="field"><label for="c-addr">Endereço</label><input id="c-addr" type="text" data-bind="cust.address" value="' + esc(cd.address) + '"></div></div>' +
         '<div class="field"><label for="c-note">Observação</label><input id="c-note" type="text" data-bind="cust.note" value="' + esc(cd.note) + '"></div>' +
+        '<div class="field"><label for="c-payday">Dia preferido para receber</label><select id="c-payday" data-bind="cust.payDay"><option value=""' + (cd.payDay ? '' : ' selected') + '>Sem dia preferido</option>' + Array.apply(null, Array(31)).map(function (z, i) { return '<option value="' + (i + 1) + '"' + (String(cd.payDay) === String(i + 1) ? ' selected' : '') + '>Dia ' + (i + 1) + '</option>'; }).join('') + '</select><small>As parcelas das próximas vendas já vêm com vencimento neste dia (você ainda pode mudar na hora).</small></div>' +
         brandKeys().map(function (k) {
           return '<div class="field"><label for="c-grp-' + k + '">Tipo de ' + groupLabel(k) + '</label><select id="c-grp-' + k + '" data-bind="cust.vars.' + k + '"><option value="">Sem preferência (padrão da cesta)</option>' + E.groupMembers(S, k).map(function (p) { return '<option value="' + p.id + '"' + (cd.vars[k] === p.id ? ' selected' : '') + '>Só ' + esc(p.name) + '</option>'; }).join('') + '</select></div>';
         }).join('') +
@@ -4868,9 +4917,10 @@ button.cf-row.link .chev { color: var(--muted); font-style: normal; font-size: 1
     });
     if (bad) { setMsg('cust', 'bad', 'Quantidade inválida em ' + bad + '.'); $('#custMsg').innerHTML = msgHTML('cust'); return; }
     brandKeys().forEach(function (k) { if (cd.vars[k]) E.setGroupMode(S, k, cd.vars[k], mods); });
+    var payDay = parseInt(cd.payDay, 10); payDay = payDay >= 1 && payDay <= 31 ? payDay : 0;
     var rec = cd.id ? E.byId(S.customers, cd.id) : null;
-    if (rec) { rec.name = name; rec.phone = cd.phone.trim(); rec.address = cd.address.trim(); rec.note = cd.note.trim(); rec.mods = mods; }
-    else S.customers.push({ id: E.uid(), name: name, phone: cd.phone.trim(), address: cd.address.trim(), note: cd.note.trim(), mods: mods });
+    if (rec) { rec.name = name; rec.phone = cd.phone.trim(); rec.address = cd.address.trim(); rec.note = cd.note.trim(); rec.mods = mods; rec.payDay = payDay; }
+    else S.customers.push({ id: E.uid(), name: name, phone: cd.phone.trim(), address: cd.address.trim(), note: cd.note.trim(), mods: mods, brands: {}, payDay: payDay });
     setMsg('cust', null); ui.cust = null; toast(rec ? 'Cliente atualizado.' : 'Cliente cadastrado.'); commit();
   }
 
@@ -5279,6 +5329,23 @@ button.cf-row.link .chev { color: var(--muted); font-style: normal; font-size: 1
   }
 
   /* Conferência do caixa: entradas − saídas = saldo, mais o extrato dia a dia com o saldo corrente */
+  /* depósito: dinheiro físico que vai para a conta e vira saldo Pix */
+  function depHintHTML() {
+    var d = ui.dep, bm = E.cashByMethod(S, E.today()), v = E.parseNum(d.amt);
+    if (isNaN(v) || v <= 0) return '<small>Digite quanto você depositou.</small>';
+    return '<small>Dinheiro ' + E.money(bm.dinheiro.balance) + ' → <b>' + E.money(E.round2(bm.dinheiro.balance - v)) + '</b> · Pix ' + E.money(bm.pix.balance) + ' → <b>' + E.money(E.round2(bm.pix.balance + v)) + '</b></small>';
+  }
+  function depositHTML() {
+    var h = '', d = ui.dep, tr = (S.transfers || []).slice().sort(function (x, y) { return x.date < y.date ? 1 : x.date > y.date ? -1 : 0; });
+    if (d) h += '<section class="card" id="a-deposito"><h2>Depositar dinheiro no Pix</h2><p class="sub"><small>O dinheiro sai do saldo em dinheiro e entra no saldo Pix. O total em caixa não muda.</small></p>' +
+      '<div class="field"><label for="dep-amt">Valor depositado (R$)</label><input id="dep-amt" type="text" inputmode="decimal" autocomplete="off" data-dep="1" value="' + esc(d.amt) + '"><div id="dep-hint">' + depHintHTML() + '</div></div>' +
+      (d.err ? '<div class="msg bad" role="alert">' + esc(d.err) + '</div>' : '') +
+      '<div class="actions"><button type="button" class="btn" data-act="dep-ok">Confirmar depósito</button><button type="button" class="btn ghost" data-act="dep-cancel">Cancelar</button></div></section>';
+    if (tr.length) h += '<section class="card" id="a-depositos"><h2>Depósitos <small>(' + tr.length + ')</small></h2><div class="crows">' + tr.slice(0, 15).map(function (x) {
+      return '<div class="prow"><span class="pn"><b>' + E.fdate(x.date) + '</b><small>dinheiro → Pix</small></span><span class="pv"><b>' + E.money(x.amount) + '</b> <button type="button" class="btn small ghost" data-act="dep-undo" data-id="' + x.id + '">Desfazer</button></span></div>';
+    }).join('') + '</div></section>';
+    return h;
+  }
   /* acertar o caixa: o que existe de verdade em dinheiro e Pix; a diferença fica registrada */
   function signedMoney(v) { return (v < 0 ? '− ' : '+ ') + E.money(Math.abs(v)); }
   function cashFixPlanHTML(plan) {
@@ -5308,11 +5375,11 @@ button.cf-row.link .chev { color: var(--muted); font-style: normal; font-size: 1
     var cf = E.cashflow(S, null, null, hoje), lg = E.cashLedger(S, hoje), ok = Math.abs(lg.balance - cf.balance) < 0.005 && Math.abs(cf.entradas - cf.saidas - cf.balance) < 0.005;
     var line = function (l, v, sg) { return '<div class="cf-row"><span>' + l + '</span><b>' + (sg || '') + E.money(v) + '</b></div>'; };
     var bm = E.cashByMethod(S, hoje), bmRow = function (lbl, q) { return '<div class="cf-row"><span>' + lbl + '<small>entrou ' + E.money(q.in) + ' · saiu ' + E.money(q.out) + '</small></span><b style="color:' + (q.balance < 0 ? 'var(--bad)' : 'var(--ok)') + '">' + E.money(q.balance) + '</b></div>'; };
-    var h = '<section class="card"><h2>Caixa por forma de pagamento</h2><div class="cf-list">' + bmRow('Pix', bm.pix) + bmRow('Dinheiro', bm.dinheiro) + ((bm.outro.in || bm.outro.out) ? bmRow('Sem forma informada', bm.outro) : '') +
+    var h = '<section class="card"><h2>Caixa por forma de pagamento</h2><div class="cf-list">' + bmRow('Pix', bm.pix) + (bm.dinheiro.balance > 0.004 ? '<button type="button" class="cf-row link" data-act="dep-open" aria-label="Depositar dinheiro no Pix"><span>Dinheiro<small>entrou ' + E.money(bm.dinheiro.in) + ' · saiu ' + E.money(bm.dinheiro.out) + ' · <b>toque para depositar no Pix</b></small></span><b style="color:var(--ok)">' + E.money(bm.dinheiro.balance) + '</b><i class="chev" aria-hidden="true">›</i></button>' : bmRow('Dinheiro', bm.dinheiro)) + ((bm.outro.in || bm.outro.out) ? bmRow('Sem forma informada', bm.outro) : '') +
       '<div class="cf-row"><span><b>Total em caixa</b></span><b>' + E.money(bm.balance) + '</b></div></div>' +
       '<p class="sub"><small>' + ((bm.outro.in || bm.outro.out) ? 'Lançamentos antigos sem Pix/dinheiro ficam em "Sem forma informada". Edite-os ou informe a forma nos próximos para o saldo de cada um fechar. ' : '') + 'Suprimento do bolso entra e sai no mesmo ato e não muda o saldo.</small></p>' +
       '<div class="actions"><button type="button" class="btn small" data-act="ct-focus">+ Lançar suprimento</button></div></section>' +
-      noMethodHTML(hoje) + cashFixHTML(hoje) +
+      noMethodHTML(hoje) + depositHTML() + cashFixHTML(hoje) +
       '<section class="card"><h2>Conferência do caixa</h2><div class="cf-list">' +
       line('Recebido das vendas', cf.received, '+ ') + line('Suprimentos <small>(seu dinheiro: lançado e pago do bolso)</small>', cf.supply, '+ ') +
       (cf.fixIn > 0 ? line('Acertos de caixa <small>(sobra apurada)</small>', cf.fixIn, '+ ') : '') + '<div class="cf-row"><span><b>Entrou</b></span><b>' + E.money(cf.entradas) + '</b></div>' +
@@ -6372,6 +6439,19 @@ button.cf-row.link .chev { color: var(--muted); font-style: normal; font-size: 1
       if (tg) { if (tg.tagName === 'DETAILS') tg.open = true; tg.scrollIntoView({ block: 'start' }); tg.classList.remove('flash'); void tg.offsetWidth; tg.classList.add('flash'); }
       return;
     }
+    if (act === 'cust-resched') {
+      if (!b.dataset.armed) { b.dataset.armed = '1'; b.classList.add('armed'); b.textContent = 'Confirmar: mudar vencimentos'; setTimeout(function () { if (b.isConnected && b.dataset.armed) { delete b.dataset.armed; b.classList.remove('armed'); b.textContent = b.dataset.label; } }, 4000); return; }
+      var nr = E.rescheduleToPayDay(S, b.dataset.id); toast(nr + ' ' + plural(nr, 'vencimento mudado', 'vencimentos mudados') + '.'); return commit();
+    }
+    if (act === 'dep-open') { ui.dep = { amt: fin(Math.max(0, E.cashByMethod(S, E.today()).dinheiro.balance)), err: '' }; render(); var di = $('#dep-amt'); if (di) { di.focus(); di.select(); } return; }
+    if (act === 'dep-cancel') { ui.dep = null; return render(); }
+    if (act === 'dep-ok') {
+      var dp = ui.dep; if (!dp) return;
+      var dr = E.depositCash(S, E.parseNum(dp.amt), E.today(), E.today());
+      if (dr.error) { dp.err = dr.error; return render(); }
+      ui.dep = null; toast('Depósito registrado: ' + E.money(dr.transfer.amount) + ' passou do dinheiro para o Pix.'); return commit();
+    }
+    if (act === 'dep-undo') { S.transfers = (S.transfers || []).filter(function (x) { return x.id !== b.dataset.id; }); toast('Depósito desfeito.'); return commit(); }
     if (act === 'fix-preview') {
       var fxs = ui.fix = ui.fix || { din: '', pix: '', note: '', plan: null }, vd = E.parseNum(fxs.din), vp = E.parseNum(fxs.pix), fm = $('#fixMsg');
       if (isNaN(vd) || isNaN(vp) || vd < 0 || vp < 0) { if (fm) fm.innerHTML = '<div class="msg bad" role="alert">Informe o valor em dinheiro e o valor no Pix (use 0 se não tiver).</div>'; return; }
@@ -6387,7 +6467,7 @@ button.cf-row.link .chev { color: var(--muted); font-style: normal; font-size: 1
     if (act === 'cash-open') {
       var ck = b.dataset.k, cid = b.dataset.id;
       if (ck === 'sale') return openSale(cid);
-      var dest = { pu: ['compras', 'feitas', 'pu-' + cid], ex: ['compras', 'desp', 'ex-' + cid], bp: ['contas', 'pagar', ''], ct: ['contas', 'caixa', 'a-suprimentos'], wd: ['contas', 'caixa', 'a-retiradas'], fix: ['contas', 'caixa', 'a-acertos'] }[ck];
+      var dest = { pu: ['compras', 'feitas', 'pu-' + cid], ex: ['compras', 'desp', 'ex-' + cid], bp: ['contas', 'pagar', ''], ct: ['contas', 'caixa', 'a-suprimentos'], wd: ['contas', 'caixa', 'a-retiradas'], fix: ['contas', 'caixa', 'a-acertos'], tr: ['contas', 'caixa', 'a-depositos'] }[ck];
       if (!dest) return;
       go(dest[0], dest[1]);
       var tg2 = dest[2] && (document.getElementById(dest[2]) || (dest[2] === 'a-suprimentos' && document.getElementById('a-meudin')) || (dest[2] === 'a-retiradas' && document.getElementById('a-retirar')));
@@ -6672,6 +6752,7 @@ button.cf-row.link .chev { color: var(--muted); font-style: normal; font-size: 1
     if (t.id === 'st-msg' || t.id === 'st-pix') { var cp2 = $('#chPrev'); if (cp2) cp2.innerHTML = chargePreview(); return; }
     if (t.id === 'rc-q') { rcState().q = t.value; var rl2 = $('#rcList'); if (rl2) { rl2.innerHTML = rcListHTML(); $('#rcSum').innerHTML = '<small>' + rcSummaryHTML() + '</small>'; } return; }
     if (t.dataset.sie && ui.sItems) { ui.sItems.items[t.dataset.sie] = t.value; var sm = $('#siMsg'); if (sm) sm.innerHTML = siMsgHTML(); return; }
+    if (t.dataset.dep) { if (ui.dep) { ui.dep.amt = t.value; ui.dep.err = ''; var dh = $('#dep-hint'); if (dh) dh.innerHTML = depHintHTML(); } return; }
     if (t.dataset.fix) { ui.fix = ui.fix || { din: '', pix: '', note: '', plan: null }; ui.fix[t.dataset.fix] = t.value; if (ui.fix.plan) { ui.fix.plan = null; var fp = $('#fixPrev'); if (fp) fp.innerHTML = '<div class="actions"><button type="button" class="btn" data-act="fix-preview">Ver a diferença</button></div>'; } return; }
     if (t.dataset.obs) { (ui.sale.notes = ui.sale.notes || {})[t.dataset.obs] = t.value; refreshSaleDyn(); return; }
     if (t.dataset.item) { ui.sale.items[t.dataset.item] = Math.max(0, E.num(E.parseNum(t.value))); refreshSaleDyn(); return; }
@@ -6725,7 +6806,7 @@ button.cf-row.link .chev { color: var(--muted); font-style: normal; font-size: 1
     setPath(path, t.type === 'checkbox' ? t.checked : t.value);
     if (path === 'sale.customerId') {
       var c = E.byId(S.customers, t.value);
-      ui.sale.items = E.buildSaleItems(S, c, null); ui.sale.lastFrom = ''; ui.sale.notes = brandOf(c);
+      ui.sale.items = E.buildSaleItems(S, c, null); ui.sale.lastFrom = ''; ui.sale.notes = brandOf(c); ui.sale.dues = {}; ui.sale.fiadoDue = E.nextPayDay(E.addDays(ui.sale.date, 30), c && c.payDay);
       var lb = c ? applyLastBasket(ui.sale.items, c.id) : { picked: {}, date: '' };
       ui.sale.grp = detectGrps(ui.sale.items); ui.sale.grpPicked = {}; Object.keys(ui.sale.grp).forEach(function (k) { if (lb.picked[k]) ui.sale.grpPicked[k] = true; });
       if (lb.date) ui.sale.lastFrom = lb.date;

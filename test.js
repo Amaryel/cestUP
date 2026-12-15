@@ -787,5 +787,24 @@ eq('migração idempotente', JSON.stringify(E.migrate(JSON.parse(JSON.stringify(
   eq('acerto não vira receita', E.cashflow(w4, null, null, '2026-12-15').received, E.cashflow(E.migrate(JSON.parse(JSON.stringify(st))), null, null, '2026-12-15').received);
   eq('segundo acerto com os mesmos valores não registra nada', E.applyCashFix(w4, { dinheiro: b1.dinheiro.balance, pix: b1.pix.balance }, '2026-12-15', '', '2026-12-15').length, 0);
 }
+// depósito (dinheiro -> Pix) e dia preferido de recebimento
+{
+  const w5 = E.migrate(JSON.parse(JSON.stringify(st)));
+  w5.contributions.push({ id: 'd1', date: '2026-11-12', amount: 170, method: 'dinheiro', note: '' });
+  const t0 = E.cashByMethod(w5, '2026-12-15'), cf0 = E.cashflow(w5, null, null, '2026-12-15').balance;
+  const dr = E.depositCash(w5, 170, '2026-12-15', '2026-12-15');
+  const t1 = E.cashByMethod(w5, '2026-12-15'), lg5 = E.cashLedger(w5, '2026-12-15');
+  eq('depósito: dinheiro cai e Pix sobe, total igual', [E.round2(t0.dinheiro.balance - t1.dinheiro.balance), E.round2(t1.pix.balance - t0.pix.balance), E.cashflow(w5, null, null, '2026-12-15').balance === cf0, Math.abs(lg5.balance - cf0) < 0.005], [170, 170, true, true]);
+  eq('depósito acima do dinheiro é recusado', !!E.depositCash(w5, t1.dinheiro.balance + 1, '2026-12-15', '2026-12-15').error, true);
+  eq('depósitos sobrevivem à migração', E.migrate(JSON.parse(JSON.stringify(w5))).transfers.length, 1);
+  eq('dia preferido: no mesmo mês, depois ou no dia', [E.nextPayDay('2026-12-15', 10), E.nextPayDay('2026-12-10', 10), E.nextPayDay('2026-12-05', 10), E.nextPayDay('2027-01-20', 31), E.nextPayDay('2027-02-20', 31)], ['2027-01-10', '2026-12-10', '2026-12-10', '2027-01-31', '2027-02-28']);
+  const pr = E.buildParcels({ total: 340, term: '30-60', date: '2026-12-01', payDay: 10 });
+  eq('parcelas já vêm no dia preferido', pr.parcels.map(p => p.due), ['2027-01-10', '2027-02-10']);
+  const pr2 = E.buildParcels({ total: 340, term: '30-60', date: '2026-12-01', payDay: 10, dues: ['2027-01-03'] });
+  eq('vencimento escolhido à mão vale mais que o dia preferido', pr2.parcels[0].due, '2027-01-03');
+  const w6 = E.migrate(JSON.parse(JSON.stringify(st))); const cu = w6.customers[0]; cu.payDay = 20;
+  const sl = w6.sales.find(s => s.customerId === cu.id); sl.parcels = [{ id: 'z1', amount: 100, due: '2027-01-05', received: 0, paid: false }];
+  eq('reagendar leva parcelas em aberto ao dia preferido sem antecipar', [E.rescheduleToPayDay(w6, cu.id), sl.parcels[0].due, E.rescheduleToPayDay(w6, cu.id)], [1, '2027-01-20', 0]);
+}
 console.log(fails ? '\n' + fails + ' FALHA(S)' : '\nTODOS OS TESTES PASSARAM');
 process.exit(fails ? 1 : 0);

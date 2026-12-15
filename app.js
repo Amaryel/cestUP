@@ -967,7 +967,7 @@
     var d = ui.sale, qty = saleQty(), price = E.parseNum(d.price), entrada = E.parseNum(d.entrada);
     if (!(qty > 0) || isNaN(price)) return '<small>Informe cestas e preço para ver o parcelamento.</small>';
     var total = E.round2(qty * price);
-    var r = E.buildParcels({ total: total, term: d.term, date: d.date, entrada: isNaN(entrada) ? 0 : entrada, fiadoDue: d.fiadoDue });
+    var r = E.buildParcels({ payDay: salePayDay(), total: total, term: d.term, date: d.date, entrada: isNaN(entrada) ? 0 : entrada, fiadoDue: d.fiadoDue });
     if (r.error) return '<div class="msg bad">' + esc(r.error) + '</div>';
     var parts = r.parcels.map(function (p) {
       if (p.kind === 'avista') return 'recebido à vista ' + E.money(p.amount);
@@ -1277,6 +1277,7 @@
   }
 
   /* ---------- finalizar venda: pagamento, vencimentos e confirmação ---------- */
+  function salePayDay() { var c = ui.sale && E.byId(S.customers, ui.sale.customerId); return c ? c.payDay : 0; }
   function duesArr() { var arr = []; Object.keys(ui.sale.dues || {}).forEach(function (k) { arr[Number(k)] = ui.sale.dues[k]; }); return arr; }
   function shortOnly(errs) { return errs.length > 0 && errs.every(function (m) { return m.indexOf('Estoque insuficiente') === 0; }); }
   /* só falta estoque: oferece vender mesmo assim (o saldo fica negativo até a próxima conferência) */
@@ -1291,7 +1292,7 @@
   function ckParcelsHTML() {
     var d = ui.sale, total = saleTotalNow(), en = E.parseNum(d.entrada);
     if (!(total > 0)) return '';
-    var r = E.buildParcels({ total: total, term: d.term, date: d.date, entrada: isNaN(en) ? 0 : en, fiadoDue: d.fiadoDue, dues: duesArr() });
+    var r = E.buildParcels({ payDay: salePayDay(), total: total, term: d.term, date: d.date, entrada: isNaN(en) ? 0 : en, fiadoDue: d.fiadoDue, dues: duesArr() });
     if (r.error) return '<div class="msg bad" role="alert">' + esc(r.error) + '</div>';
     var open = r.parcels.filter(function (p) { return !p.paid; }), n = 0, h = '<div class="ck-pars">';
     r.parcels.forEach(function (p) {
@@ -1388,14 +1389,20 @@
   }
 
   /* ---------- CLIENTES ---------- */
-  function newCustDraft() { return { id: null, name: '', phone: '', address: '', note: '', vars: {}, modsStr: {} }; }
+  function newCustDraft() { return { id: null, name: '', phone: '', address: '', note: '', payDay: '', vars: {}, modsStr: {} }; }
   function custDraftFrom(c) {
     var ms = {}, vars = {};
     Object.keys(c.mods || {}).forEach(function (pid) { var p = prod(pid); if (p && !brandGroup(p)) ms[pid] = fin(c.mods[pid]); });
     brandKeys().forEach(function (k) {
       if (E.groupMembers(S, k).some(function (p) { return c.mods && c.mods[p.id] != null; })) { var m = E.detectGroup(S, k, c.mods || {}); if (m !== 'mix') vars[k] = m; }
     });
-    return { id: c.id, name: c.name, phone: c.phone, address: c.address, note: c.note, vars: vars, modsStr: ms };
+    return { id: c.id, name: c.name, phone: c.phone, address: c.address, note: c.note, payDay: c.payDay ? String(c.payDay) : '', vars: vars, modsStr: ms };
+  }
+  /* leva os vencimentos em aberto para o dia preferido do cliente (nunca antecipa) */
+  function reschedBtn(c, parcels) {
+    if (!c.payDay) return '';
+    var n = parcels.filter(function (x) { return E.nextPayDay(x.parcel.due, c.payDay) !== x.parcel.due; }).length;
+    return n ? '<button type="button" class="btn ghost" data-act="cust-resched" data-id="' + c.id + '" data-label="Levar ' + n + ' ' + plural(n, 'parcela', 'parcelas') + ' para o dia ' + c.payDay + '">Levar ' + n + ' ' + plural(n, 'parcela', 'parcelas') + ' para o dia ' + c.payDay + '</button>' : '';
   }
   function custPrefText(c) {
     var parts = [];
@@ -1446,14 +1453,14 @@
     var h = '<button type="button" class="back" data-act="close-cust">‹ Clientes</button>';
     h += '<section class="card"><h2>' + esc(c.name) + '</h2>' +
       '<div class="cinfo">' + (c.phone ? '<a href="tel:' + esc(String(c.phone).replace(/[^\d+]/g, '')) + '">' + esc(c.phone) + '</a>' : '<small>Sem telefone</small>') +
-      (c.address ? '<small>' + esc(c.address) + '</small>' : '') + (c.note ? '<small>' + esc(c.note) + '</small>' : '') + (pref ? '<small>Cesta própria: ' + esc(pref) + '</small>' : '') + '</div>' +
+      (c.address ? '<small>' + esc(c.address) + '</small>' : '') + (c.note ? '<small>' + esc(c.note) + '</small>' : '') + (c.payDay ? '<small>Recebe todo dia ' + c.payDay + '</small>' : '') + (pref ? '<small>Cesta própria: ' + esc(pref) + '</small>' : '') + '</div>' +
       '<div class="actions"><button class="btn small ghost" data-act="edit-cust" data-id="' + c.id + '">Editar cadastro</button>' +
       (c.phone ? '<a class="btn small ghost" target="_blank" rel="noopener" href="' + waLink(c.phone, '') + '">WhatsApp</a>' : '') + '</div></section>';
     h += '<section class="card"><div class="kpis three"><div class="kpi"><b>' + E.money(bal.open) + '</b><span>Em aberto</span></div>' +
       '<div class="kpi"><b style="color:' + (bal.late > 0 ? 'var(--bad)' : 'inherit') + '">' + E.money(bal.late) + '</b><span>Atrasado</span></div>' +
       '<div class="kpi"><b>' + E.money(bought) + '</b><span>Total comprado</span></div></div></section>';
     if (bal.open > 0) {
-      h += '<section class="card"><h2>Parcelas em aberto</h2><div class="actions" style="margin:0 0 10px"><button type="button" class="btn" data-act="recv-customer" data-id="' + c.id + '">Receber pagamento</button></div>' +
+      h += '<section class="card"><h2>Parcelas em aberto</h2><div class="actions" style="margin:0 0 10px"><button type="button" class="btn" data-act="recv-customer" data-id="' + c.id + '">Receber pagamento</button>' + reschedBtn(c, parcels) + '</div>' +
         '<div class="crows" style="margin-top:10px">' + parcels.map(function (x) {
           return '<div class="prow"><span class="pn"><b>' + E.money(E.aberto(x.parcel)) + '</b><small>Venda de ' + E.fdate(x.sale.date) + ' · vence ' + E.fdate(x.parcel.due) + '</small></span><span class="pv">' +
             E.parcelStatus(x.parcel).map(function (st) { return badge(st.cls, st.text); }).join(' ') + '</span></div>';
@@ -1478,6 +1485,7 @@
         '<div class="row"><div class="field"><label for="c-phone">Telefone</label><input id="c-phone" type="tel" data-bind="cust.phone" value="' + esc(cd.phone) + '"></div>' +
         '<div class="field"><label for="c-addr">Endereço</label><input id="c-addr" type="text" data-bind="cust.address" value="' + esc(cd.address) + '"></div></div>' +
         '<div class="field"><label for="c-note">Observação</label><input id="c-note" type="text" data-bind="cust.note" value="' + esc(cd.note) + '"></div>' +
+        '<div class="field"><label for="c-payday">Dia preferido para receber</label><select id="c-payday" data-bind="cust.payDay"><option value=""' + (cd.payDay ? '' : ' selected') + '>Sem dia preferido</option>' + Array.apply(null, Array(31)).map(function (z, i) { return '<option value="' + (i + 1) + '"' + (String(cd.payDay) === String(i + 1) ? ' selected' : '') + '>Dia ' + (i + 1) + '</option>'; }).join('') + '</select><small>As parcelas das próximas vendas já vêm com vencimento neste dia (você ainda pode mudar na hora).</small></div>' +
         brandKeys().map(function (k) {
           return '<div class="field"><label for="c-grp-' + k + '">Tipo de ' + groupLabel(k) + '</label><select id="c-grp-' + k + '" data-bind="cust.vars.' + k + '"><option value="">Sem preferência (padrão da cesta)</option>' + E.groupMembers(S, k).map(function (p) { return '<option value="' + p.id + '"' + (cd.vars[k] === p.id ? ' selected' : '') + '>Só ' + esc(p.name) + '</option>'; }).join('') + '</select></div>';
         }).join('') +
@@ -1510,9 +1518,10 @@
     });
     if (bad) { setMsg('cust', 'bad', 'Quantidade inválida em ' + bad + '.'); $('#custMsg').innerHTML = msgHTML('cust'); return; }
     brandKeys().forEach(function (k) { if (cd.vars[k]) E.setGroupMode(S, k, cd.vars[k], mods); });
+    var payDay = parseInt(cd.payDay, 10); payDay = payDay >= 1 && payDay <= 31 ? payDay : 0;
     var rec = cd.id ? E.byId(S.customers, cd.id) : null;
-    if (rec) { rec.name = name; rec.phone = cd.phone.trim(); rec.address = cd.address.trim(); rec.note = cd.note.trim(); rec.mods = mods; }
-    else S.customers.push({ id: E.uid(), name: name, phone: cd.phone.trim(), address: cd.address.trim(), note: cd.note.trim(), mods: mods });
+    if (rec) { rec.name = name; rec.phone = cd.phone.trim(); rec.address = cd.address.trim(); rec.note = cd.note.trim(); rec.mods = mods; rec.payDay = payDay; }
+    else S.customers.push({ id: E.uid(), name: name, phone: cd.phone.trim(), address: cd.address.trim(), note: cd.note.trim(), mods: mods, brands: {}, payDay: payDay });
     setMsg('cust', null); ui.cust = null; toast(rec ? 'Cliente atualizado.' : 'Cliente cadastrado.'); commit();
   }
 
@@ -1921,6 +1930,23 @@
   }
 
   /* Conferência do caixa: entradas − saídas = saldo, mais o extrato dia a dia com o saldo corrente */
+  /* depósito: dinheiro físico que vai para a conta e vira saldo Pix */
+  function depHintHTML() {
+    var d = ui.dep, bm = E.cashByMethod(S, E.today()), v = E.parseNum(d.amt);
+    if (isNaN(v) || v <= 0) return '<small>Digite quanto você depositou.</small>';
+    return '<small>Dinheiro ' + E.money(bm.dinheiro.balance) + ' → <b>' + E.money(E.round2(bm.dinheiro.balance - v)) + '</b> · Pix ' + E.money(bm.pix.balance) + ' → <b>' + E.money(E.round2(bm.pix.balance + v)) + '</b></small>';
+  }
+  function depositHTML() {
+    var h = '', d = ui.dep, tr = (S.transfers || []).slice().sort(function (x, y) { return x.date < y.date ? 1 : x.date > y.date ? -1 : 0; });
+    if (d) h += '<section class="card" id="a-deposito"><h2>Depositar dinheiro no Pix</h2><p class="sub"><small>O dinheiro sai do saldo em dinheiro e entra no saldo Pix. O total em caixa não muda.</small></p>' +
+      '<div class="field"><label for="dep-amt">Valor depositado (R$)</label><input id="dep-amt" type="text" inputmode="decimal" autocomplete="off" data-dep="1" value="' + esc(d.amt) + '"><div id="dep-hint">' + depHintHTML() + '</div></div>' +
+      (d.err ? '<div class="msg bad" role="alert">' + esc(d.err) + '</div>' : '') +
+      '<div class="actions"><button type="button" class="btn" data-act="dep-ok">Confirmar depósito</button><button type="button" class="btn ghost" data-act="dep-cancel">Cancelar</button></div></section>';
+    if (tr.length) h += '<section class="card" id="a-depositos"><h2>Depósitos <small>(' + tr.length + ')</small></h2><div class="crows">' + tr.slice(0, 15).map(function (x) {
+      return '<div class="prow"><span class="pn"><b>' + E.fdate(x.date) + '</b><small>dinheiro → Pix</small></span><span class="pv"><b>' + E.money(x.amount) + '</b> <button type="button" class="btn small ghost" data-act="dep-undo" data-id="' + x.id + '">Desfazer</button></span></div>';
+    }).join('') + '</div></section>';
+    return h;
+  }
   /* acertar o caixa: o que existe de verdade em dinheiro e Pix; a diferença fica registrada */
   function signedMoney(v) { return (v < 0 ? '− ' : '+ ') + E.money(Math.abs(v)); }
   function cashFixPlanHTML(plan) {
@@ -1950,11 +1976,11 @@
     var cf = E.cashflow(S, null, null, hoje), lg = E.cashLedger(S, hoje), ok = Math.abs(lg.balance - cf.balance) < 0.005 && Math.abs(cf.entradas - cf.saidas - cf.balance) < 0.005;
     var line = function (l, v, sg) { return '<div class="cf-row"><span>' + l + '</span><b>' + (sg || '') + E.money(v) + '</b></div>'; };
     var bm = E.cashByMethod(S, hoje), bmRow = function (lbl, q) { return '<div class="cf-row"><span>' + lbl + '<small>entrou ' + E.money(q.in) + ' · saiu ' + E.money(q.out) + '</small></span><b style="color:' + (q.balance < 0 ? 'var(--bad)' : 'var(--ok)') + '">' + E.money(q.balance) + '</b></div>'; };
-    var h = '<section class="card"><h2>Caixa por forma de pagamento</h2><div class="cf-list">' + bmRow('Pix', bm.pix) + bmRow('Dinheiro', bm.dinheiro) + ((bm.outro.in || bm.outro.out) ? bmRow('Sem forma informada', bm.outro) : '') +
+    var h = '<section class="card"><h2>Caixa por forma de pagamento</h2><div class="cf-list">' + bmRow('Pix', bm.pix) + (bm.dinheiro.balance > 0.004 ? '<button type="button" class="cf-row link" data-act="dep-open" aria-label="Depositar dinheiro no Pix"><span>Dinheiro<small>entrou ' + E.money(bm.dinheiro.in) + ' · saiu ' + E.money(bm.dinheiro.out) + ' · <b>toque para depositar no Pix</b></small></span><b style="color:var(--ok)">' + E.money(bm.dinheiro.balance) + '</b><i class="chev" aria-hidden="true">›</i></button>' : bmRow('Dinheiro', bm.dinheiro)) + ((bm.outro.in || bm.outro.out) ? bmRow('Sem forma informada', bm.outro) : '') +
       '<div class="cf-row"><span><b>Total em caixa</b></span><b>' + E.money(bm.balance) + '</b></div></div>' +
       '<p class="sub"><small>' + ((bm.outro.in || bm.outro.out) ? 'Lançamentos antigos sem Pix/dinheiro ficam em "Sem forma informada". Edite-os ou informe a forma nos próximos para o saldo de cada um fechar. ' : '') + 'Suprimento do bolso entra e sai no mesmo ato e não muda o saldo.</small></p>' +
       '<div class="actions"><button type="button" class="btn small" data-act="ct-focus">+ Lançar suprimento</button></div></section>' +
-      noMethodHTML(hoje) + cashFixHTML(hoje) +
+      noMethodHTML(hoje) + depositHTML() + cashFixHTML(hoje) +
       '<section class="card"><h2>Conferência do caixa</h2><div class="cf-list">' +
       line('Recebido das vendas', cf.received, '+ ') + line('Suprimentos <small>(seu dinheiro: lançado e pago do bolso)</small>', cf.supply, '+ ') +
       (cf.fixIn > 0 ? line('Acertos de caixa <small>(sobra apurada)</small>', cf.fixIn, '+ ') : '') + '<div class="cf-row"><span><b>Entrou</b></span><b>' + E.money(cf.entradas) + '</b></div>' +
@@ -3014,6 +3040,19 @@
       if (tg) { if (tg.tagName === 'DETAILS') tg.open = true; tg.scrollIntoView({ block: 'start' }); tg.classList.remove('flash'); void tg.offsetWidth; tg.classList.add('flash'); }
       return;
     }
+    if (act === 'cust-resched') {
+      if (!b.dataset.armed) { b.dataset.armed = '1'; b.classList.add('armed'); b.textContent = 'Confirmar: mudar vencimentos'; setTimeout(function () { if (b.isConnected && b.dataset.armed) { delete b.dataset.armed; b.classList.remove('armed'); b.textContent = b.dataset.label; } }, 4000); return; }
+      var nr = E.rescheduleToPayDay(S, b.dataset.id); toast(nr + ' ' + plural(nr, 'vencimento mudado', 'vencimentos mudados') + '.'); return commit();
+    }
+    if (act === 'dep-open') { ui.dep = { amt: fin(Math.max(0, E.cashByMethod(S, E.today()).dinheiro.balance)), err: '' }; render(); var di = $('#dep-amt'); if (di) { di.focus(); di.select(); } return; }
+    if (act === 'dep-cancel') { ui.dep = null; return render(); }
+    if (act === 'dep-ok') {
+      var dp = ui.dep; if (!dp) return;
+      var dr = E.depositCash(S, E.parseNum(dp.amt), E.today(), E.today());
+      if (dr.error) { dp.err = dr.error; return render(); }
+      ui.dep = null; toast('Depósito registrado: ' + E.money(dr.transfer.amount) + ' passou do dinheiro para o Pix.'); return commit();
+    }
+    if (act === 'dep-undo') { S.transfers = (S.transfers || []).filter(function (x) { return x.id !== b.dataset.id; }); toast('Depósito desfeito.'); return commit(); }
     if (act === 'fix-preview') {
       var fxs = ui.fix = ui.fix || { din: '', pix: '', note: '', plan: null }, vd = E.parseNum(fxs.din), vp = E.parseNum(fxs.pix), fm = $('#fixMsg');
       if (isNaN(vd) || isNaN(vp) || vd < 0 || vp < 0) { if (fm) fm.innerHTML = '<div class="msg bad" role="alert">Informe o valor em dinheiro e o valor no Pix (use 0 se não tiver).</div>'; return; }
@@ -3029,7 +3068,7 @@
     if (act === 'cash-open') {
       var ck = b.dataset.k, cid = b.dataset.id;
       if (ck === 'sale') return openSale(cid);
-      var dest = { pu: ['compras', 'feitas', 'pu-' + cid], ex: ['compras', 'desp', 'ex-' + cid], bp: ['contas', 'pagar', ''], ct: ['contas', 'caixa', 'a-suprimentos'], wd: ['contas', 'caixa', 'a-retiradas'], fix: ['contas', 'caixa', 'a-acertos'] }[ck];
+      var dest = { pu: ['compras', 'feitas', 'pu-' + cid], ex: ['compras', 'desp', 'ex-' + cid], bp: ['contas', 'pagar', ''], ct: ['contas', 'caixa', 'a-suprimentos'], wd: ['contas', 'caixa', 'a-retiradas'], fix: ['contas', 'caixa', 'a-acertos'], tr: ['contas', 'caixa', 'a-depositos'] }[ck];
       if (!dest) return;
       go(dest[0], dest[1]);
       var tg2 = dest[2] && (document.getElementById(dest[2]) || (dest[2] === 'a-suprimentos' && document.getElementById('a-meudin')) || (dest[2] === 'a-retiradas' && document.getElementById('a-retirar')));
@@ -3314,6 +3353,7 @@
     if (t.id === 'st-msg' || t.id === 'st-pix') { var cp2 = $('#chPrev'); if (cp2) cp2.innerHTML = chargePreview(); return; }
     if (t.id === 'rc-q') { rcState().q = t.value; var rl2 = $('#rcList'); if (rl2) { rl2.innerHTML = rcListHTML(); $('#rcSum').innerHTML = '<small>' + rcSummaryHTML() + '</small>'; } return; }
     if (t.dataset.sie && ui.sItems) { ui.sItems.items[t.dataset.sie] = t.value; var sm = $('#siMsg'); if (sm) sm.innerHTML = siMsgHTML(); return; }
+    if (t.dataset.dep) { if (ui.dep) { ui.dep.amt = t.value; ui.dep.err = ''; var dh = $('#dep-hint'); if (dh) dh.innerHTML = depHintHTML(); } return; }
     if (t.dataset.fix) { ui.fix = ui.fix || { din: '', pix: '', note: '', plan: null }; ui.fix[t.dataset.fix] = t.value; if (ui.fix.plan) { ui.fix.plan = null; var fp = $('#fixPrev'); if (fp) fp.innerHTML = '<div class="actions"><button type="button" class="btn" data-act="fix-preview">Ver a diferença</button></div>'; } return; }
     if (t.dataset.obs) { (ui.sale.notes = ui.sale.notes || {})[t.dataset.obs] = t.value; refreshSaleDyn(); return; }
     if (t.dataset.item) { ui.sale.items[t.dataset.item] = Math.max(0, E.num(E.parseNum(t.value))); refreshSaleDyn(); return; }
@@ -3367,7 +3407,7 @@
     setPath(path, t.type === 'checkbox' ? t.checked : t.value);
     if (path === 'sale.customerId') {
       var c = E.byId(S.customers, t.value);
-      ui.sale.items = E.buildSaleItems(S, c, null); ui.sale.lastFrom = ''; ui.sale.notes = brandOf(c);
+      ui.sale.items = E.buildSaleItems(S, c, null); ui.sale.lastFrom = ''; ui.sale.notes = brandOf(c); ui.sale.dues = {}; ui.sale.fiadoDue = E.nextPayDay(E.addDays(ui.sale.date, 30), c && c.payDay);
       var lb = c ? applyLastBasket(ui.sale.items, c.id) : { picked: {}, date: '' };
       ui.sale.grp = detectGrps(ui.sale.items); ui.sale.grpPicked = {}; Object.keys(ui.sale.grp).forEach(function (k) { if (lb.picked[k]) ui.sale.grpPicked[k] = true; });
       if (lb.date) ui.sale.lastFrom = lb.date;
