@@ -772,5 +772,20 @@ eq('migração idempotente', JSON.stringify(E.migrate(JSON.parse(JSON.stringify(
   const ms = E.makeSale(w3, { qty: 1, date: '2026-12-15', price: 340, customerId: w3.customers.length ? w3.customers[0].id : '', newName: 'Fulano', items: it, term: 'avista', allowShort: true, notes: { p_leite: ' Camponesa ', p_sal: '' } });
   eq('venda guarda a marca por item', [ms.errors, ms.sale && ms.sale.itemNotes], [[], { p_leite: 'Camponesa' }]);
 }
+// acerto do caixa: saldo fiel por forma, diferença registrada
+{
+  const w4 = E.migrate(JSON.parse(JSON.stringify(st)));
+  w4.contributions.push({ id: 'k1', date: '2026-11-12', amount: 300, method: 'dinheiro', note: '' }, { id: 'k2', date: '2026-11-12', amount: 100, note: '' });
+  const b0 = E.cashByMethod(w4, '2026-12-15'), plan = E.planCashFix(w4, { dinheiro: b0.dinheiro.balance + 50, pix: b0.pix.balance - 20 }, '2026-12-15');
+  eq('prévia do acerto: dinheiro, pix e zerar "sem forma"', plan.map(r => [r.method, r.delta]), [['dinheiro', 50], ['pix', -20], ['outro', E.round2(-b0.outro.balance)]]);
+  const cf0 = E.cashflow(w4, null, null, '2026-12-15').balance;
+  E.applyCashFix(w4, { dinheiro: b0.dinheiro.balance + 50, pix: b0.pix.balance - 20 }, '2026-12-15', 'contagem', '2026-12-15');
+  const b1 = E.cashByMethod(w4, '2026-12-15'), cf1 = E.cashflow(w4, null, null, '2026-12-15'), lg = E.cashLedger(w4, '2026-12-15');
+  eq('após o acerto: dinheiro e pix batem e "sem forma" zera', [b1.dinheiro.balance, b1.pix.balance, b1.outro.balance], [E.round2(b0.dinheiro.balance + 50), E.round2(b0.pix.balance - 20), 0]);
+  eq('total, fluxo e extrato continuam fechando', [Math.abs(b1.balance - cf1.balance) < 0.005, Math.abs(lg.balance - cf1.balance) < 0.005, Math.abs(cf1.entradas - cf1.saidas - cf1.balance) < 0.005], [true, true, true]);
+  eq('acertos guardados no registro', [w4.cashFixes.length, w4.cashFixes.filter(x => x.note === 'contagem').length >= 2, E.migrate(JSON.parse(JSON.stringify(w4))).cashFixes.length], [3, true, 3]);
+  eq('acerto não vira receita', E.cashflow(w4, null, null, '2026-12-15').received, E.cashflow(E.migrate(JSON.parse(JSON.stringify(st))), null, null, '2026-12-15').received);
+  eq('segundo acerto com os mesmos valores não registra nada', E.applyCashFix(w4, { dinheiro: b1.dinheiro.balance, pix: b1.pix.balance }, '2026-12-15', '', '2026-12-15').length, 0);
+}
 console.log(fails ? '\n' + fails + ' FALHA(S)' : '\nTODOS OS TESTES PASSARAM');
 process.exit(fails ? 1 : 0);

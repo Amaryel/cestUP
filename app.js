@@ -1921,6 +1921,31 @@
   }
 
   /* Conferência do caixa: entradas − saídas = saldo, mais o extrato dia a dia com o saldo corrente */
+  /* acertar o caixa: o que existe de verdade em dinheiro e Pix; a diferença fica registrada */
+  function signedMoney(v) { return (v < 0 ? '− ' : '+ ') + E.money(Math.abs(v)); }
+  function cashFixPlanHTML(plan) {
+    var nm = { dinheiro: 'Dinheiro', pix: 'Pix', outro: 'Sem forma informada' };
+    return '<div class="plan">' + plan.map(function (r) {
+      return '<div class="pr-line"><span><b>' + nm[r.method] + '</b><small style="display:block">sistema ' + E.money(r.before) + ' → ' + (r.method === 'outro' ? 'zerado (vai para os dois acima)' : 'real ' + E.money(r.informed)) + '</small></span><span style="color:' + (Math.abs(r.delta) < 0.005 ? 'inherit' : r.delta < 0 ? 'var(--bad)' : 'var(--ok)') + '"><b>' + (Math.abs(r.delta) < 0.005 ? 'confere' : signedMoney(r.delta)) + '</b></span></div>';
+    }).join('') + '</div>';
+  }
+  function cashFixHTML(hoje) {
+    var f = ui.fix = ui.fix || { din: '', pix: '', note: '', plan: null }, bm = E.cashByMethod(S, hoje), h;
+    h = '<section class="card" id="a-acerto"><h2>Acertar o caixa</h2><p class="sub"><small>Digite quanto você tem de verdade agora. O sistema ajusta o saldo e guarda a diferença no histórico.</small></p>' +
+      '<div class="row"><div class="field"><label for="fx-din">Dinheiro (R$)</label><input id="fx-din" type="text" inputmode="decimal" autocomplete="off" data-fix="din" placeholder="' + fin(bm.dinheiro.balance) + '" value="' + esc(f.din) + '"></div>' +
+      '<div class="field"><label for="fx-pix">Pix (R$)</label><input id="fx-pix" type="text" inputmode="decimal" autocomplete="off" data-fix="pix" placeholder="' + fin(bm.pix.balance) + '" value="' + esc(f.pix) + '"></div></div>' +
+      '<div class="field"><label for="fx-note">Motivo <small>(opcional)</small></label><input id="fx-note" type="text" maxlength="120" autocomplete="off" data-fix="note" placeholder="ex.: contagem do dia 15" value="' + esc(f.note) + '"></div>' +
+      '<div id="fixPrev">' + (f.plan ? cashFixPlanHTML(f.plan) + (f.plan.some(function (r) { return Math.abs(r.delta) >= 0.005; }) ? '<div class="actions" style="margin-top:10px"><button type="button" class="btn" data-act="fix-ok">Registrar acerto</button><button type="button" class="btn ghost" data-act="fix-cancel">Cancelar</button></div>' : '<p class="sub"><small>Já confere: não há nada a acertar.</small></p>') : '') + '</div>' +
+      (f.plan ? '' : '<div class="actions"><button type="button" class="btn" data-act="fix-preview">Ver a diferença</button></div>') + '<div id="fixMsg"></div></section>';
+    var fx = (S.cashFixes || []).slice().sort(function (x, y) { return x.date < y.date ? 1 : x.date > y.date ? -1 : 0; });
+    if (fx.length) {
+      var tot = fx.reduce(function (s, x) { return E.round2(s + x.delta); }, 0), nm = { dinheiro: 'Dinheiro', pix: 'Pix', outro: 'Sem forma informada' };
+      h += '<section class="card" id="a-acertos"><h2>Histórico de acertos <small>(' + fx.length + ')</small></h2><p class="sub"><small>Diferença acumulada: <b style="color:' + (tot < 0 ? 'var(--bad)' : 'var(--ok)') + '">' + signedMoney(tot) + '</b></small></p><div class="crows">' + fx.map(function (x) {
+        return '<div class="prow"><span class="pn"><b>' + E.fdate(x.date) + ' · ' + nm[x.method] + '</b><small>' + (x.method === 'outro' ? 'zerado: ' + E.money(x.before) : 'sistema ' + E.money(x.before) + ' → real ' + E.money(x.informed)) + (x.note ? ' · ' + esc(x.note) : '') + '</small></span><span class="pv"><b style="color:' + (x.delta < 0 ? 'var(--bad)' : 'var(--ok)') + '">' + signedMoney(x.delta) + '</b> <button type="button" class="btn small ghost" data-act="fix-undo" data-id="' + x.id + '">Desfazer</button></span></div>';
+      }).join('') + '</div></section>';
+    }
+    return h;
+  }
   function cashRecHTML(hoje) {
     var cf = E.cashflow(S, null, null, hoje), lg = E.cashLedger(S, hoje), ok = Math.abs(lg.balance - cf.balance) < 0.005 && Math.abs(cf.entradas - cf.saidas - cf.balance) < 0.005;
     var line = function (l, v, sg) { return '<div class="cf-row"><span>' + l + '</span><b>' + (sg || '') + E.money(v) + '</b></div>'; };
@@ -1929,12 +1954,12 @@
       '<div class="cf-row"><span><b>Total em caixa</b></span><b>' + E.money(bm.balance) + '</b></div></div>' +
       '<p class="sub"><small>' + ((bm.outro.in || bm.outro.out) ? 'Lançamentos antigos sem Pix/dinheiro ficam em "Sem forma informada". Edite-os ou informe a forma nos próximos para o saldo de cada um fechar. ' : '') + 'Suprimento do bolso entra e sai no mesmo ato e não muda o saldo.</small></p>' +
       '<div class="actions"><button type="button" class="btn small" data-act="ct-focus">+ Lançar suprimento</button></div></section>' +
-      noMethodHTML(hoje) +
+      noMethodHTML(hoje) + cashFixHTML(hoje) +
       '<section class="card"><h2>Conferência do caixa</h2><div class="cf-list">' +
       line('Recebido das vendas', cf.received, '+ ') + line('Suprimentos <small>(seu dinheiro: lançado e pago do bolso)</small>', cf.supply, '+ ') +
-      '<div class="cf-row"><span><b>Entrou</b></span><b>' + E.money(cf.entradas) + '</b></div>' +
+      (cf.fixIn > 0 ? line('Acertos de caixa <small>(sobra apurada)</small>', cf.fixIn, '+ ') : '') + '<div class="cf-row"><span><b>Entrou</b></span><b>' + E.money(cf.entradas) + '</b></div>' +
       line('Compras', cf.reinvested + cf.pocketBuy, '− ') + line('Contas pagas', cf.bills + cf.pocketBills, '− ') + line('Despesas', cf.expenses + cf.pocketExpenses, '− ') + line('Retiradas', cf.withdrawn, '− ') +
-      '<div class="cf-row"><span><b>Saiu</b></span><b>' + E.money(cf.saidas) + '</b></div>' +
+      (cf.fixOut > 0 ? line('Acertos de caixa <small>(falta apurada)</small>', cf.fixOut, '− ') : '') + '<div class="cf-row"><span><b>Saiu</b></span><b>' + E.money(cf.saidas) + '</b></div>' +
       '<div class="cf-row"><span><b>Em caixa</b><small>entrou − saiu</small></span><b style="color:' + (cf.balance < 0 ? 'var(--bad)' : 'var(--ok)') + '">' + E.money(cf.balance) + '</b></div></div>' +
       (ok ? '<p class="sub"><small>O extrato abaixo fecha com este saldo.</small></p>' : '<div class="msg bad" role="status">O extrato não fecha com o saldo do caixa. Avise para conferirmos os lançamentos.</div>');
     var rows = lg.rows.slice().reverse().slice(0, 40);
@@ -2989,10 +3014,22 @@
       if (tg) { if (tg.tagName === 'DETAILS') tg.open = true; tg.scrollIntoView({ block: 'start' }); tg.classList.remove('flash'); void tg.offsetWidth; tg.classList.add('flash'); }
       return;
     }
+    if (act === 'fix-preview') {
+      var fxs = ui.fix = ui.fix || { din: '', pix: '', note: '', plan: null }, vd = E.parseNum(fxs.din), vp = E.parseNum(fxs.pix), fm = $('#fixMsg');
+      if (isNaN(vd) || isNaN(vp) || vd < 0 || vp < 0) { if (fm) fm.innerHTML = '<div class="msg bad" role="alert">Informe o valor em dinheiro e o valor no Pix (use 0 se não tiver).</div>'; return; }
+      fxs.plan = E.planCashFix(S, { dinheiro: vd, pix: vp }, E.today()); return render();
+    }
+    if (act === 'fix-cancel') { if (ui.fix) ui.fix.plan = null; return render(); }
+    if (act === 'fix-ok') {
+      var fo = ui.fix; if (!fo || !fo.plan) return;
+      var made = E.applyCashFix(S, { dinheiro: E.parseNum(fo.din), pix: E.parseNum(fo.pix) }, E.today(), fo.note, E.today());
+      ui.fix = null; toast(made.length ? 'Caixa acertado. A diferença ficou no histórico.' : 'Já conferia: nada a acertar.'); return commit();
+    }
+    if (act === 'fix-undo') { S.cashFixes = (S.cashFixes || []).filter(function (x) { return x.id !== b.dataset.id; }); toast('Acerto desfeito.'); return commit(); }
     if (act === 'cash-open') {
       var ck = b.dataset.k, cid = b.dataset.id;
       if (ck === 'sale') return openSale(cid);
-      var dest = { pu: ['compras', 'feitas', 'pu-' + cid], ex: ['compras', 'desp', 'ex-' + cid], bp: ['contas', 'pagar', ''], ct: ['contas', 'caixa', 'a-suprimentos'], wd: ['contas', 'caixa', 'a-retiradas'] }[ck];
+      var dest = { pu: ['compras', 'feitas', 'pu-' + cid], ex: ['compras', 'desp', 'ex-' + cid], bp: ['contas', 'pagar', ''], ct: ['contas', 'caixa', 'a-suprimentos'], wd: ['contas', 'caixa', 'a-retiradas'], fix: ['contas', 'caixa', 'a-acertos'] }[ck];
       if (!dest) return;
       go(dest[0], dest[1]);
       var tg2 = dest[2] && (document.getElementById(dest[2]) || (dest[2] === 'a-suprimentos' && document.getElementById('a-meudin')) || (dest[2] === 'a-retiradas' && document.getElementById('a-retirar')));
@@ -3277,6 +3314,7 @@
     if (t.id === 'st-msg' || t.id === 'st-pix') { var cp2 = $('#chPrev'); if (cp2) cp2.innerHTML = chargePreview(); return; }
     if (t.id === 'rc-q') { rcState().q = t.value; var rl2 = $('#rcList'); if (rl2) { rl2.innerHTML = rcListHTML(); $('#rcSum').innerHTML = '<small>' + rcSummaryHTML() + '</small>'; } return; }
     if (t.dataset.sie && ui.sItems) { ui.sItems.items[t.dataset.sie] = t.value; var sm = $('#siMsg'); if (sm) sm.innerHTML = siMsgHTML(); return; }
+    if (t.dataset.fix) { ui.fix = ui.fix || { din: '', pix: '', note: '', plan: null }; ui.fix[t.dataset.fix] = t.value; if (ui.fix.plan) { ui.fix.plan = null; var fp = $('#fixPrev'); if (fp) fp.innerHTML = '<div class="actions"><button type="button" class="btn" data-act="fix-preview">Ver a diferença</button></div>'; } return; }
     if (t.dataset.obs) { (ui.sale.notes = ui.sale.notes || {})[t.dataset.obs] = t.value; refreshSaleDyn(); return; }
     if (t.dataset.item) { ui.sale.items[t.dataset.item] = Math.max(0, E.num(E.parseNum(t.value))); refreshSaleDyn(); return; }
     if (t.dataset.cmod) { ui.cust.modsStr[t.dataset.cmod] = t.value; return; }
