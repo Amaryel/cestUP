@@ -1142,6 +1142,18 @@ button.zr.link:hover, button.cf-row.link:hover { background: var(--surface2); }
 .pdv-obs input { min-height: 44px; }
 .obs { color: var(--muted); font-weight: 500; }
 
+/* painel enxuto: três números, um só destaque de cor (vermelho para o que pede atenção) */
+.pn { display: grid; gap: 16px; }
+.pn-kpis { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
+@media (min-width: 640px) { .pn-kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+.pk { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; text-align: left; min-height: 112px; padding: 16px 18px; background: #fff; color: #1f2937; border: 1px solid #e3e8ee; border-radius: 6px; cursor: pointer; font: inherit; }
+.pk:hover { background: #f8fafc; }
+.pk .pk-l { font-size: .8rem; font-weight: 600; color: #6b7785; }
+.pk b { font-size: 1.9rem; font-weight: 600; line-height: 1.15; font-variant-numeric: tabular-nums; letter-spacing: -.01em; }
+.pk small { font-size: .84rem; color: #6b7785; }
+.pk.bad b { color: #b42318; }
+.pk.bad small { color: #b42318; }
+
 </style>
 </head>
 <body>
@@ -3752,48 +3764,6 @@ button.zr.link:hover, button.cf-row.link:hover { background: var(--surface2); }
       '<p class="sub"><small>Lucro bruto = vendas menos o custo dos itens da cesta (pelo último preço de compra, sacolas incluídas). Lucro líquido = lucro bruto menos as despesas lançadas no período. Não considera inadimplência.</small></p></section>';
     return h;
   }
-  function dashRecebimentosHTML(db) {
-    var c = db.cur.rcv, pv = db.prev ? db.prev.rcv : null, cmp = db.cmp.received;
-    function kpi(label, value, delta, foot, cls) {
-      return '<div class="kpi dk ' + (cls || '') + '"><span>' + label + '</span><b>' + value + '</b><div class="dk-foot">' + delta + (foot ? '<small>' + foot + '</small>' : '') + '</div></div>';
-    }
-    var pct = c.due > 0 ? Math.round((c.due - c.dueOpen) / c.due * 100) : 0;
-    var h = '<section class="card"><h2>Recebimentos do período</h2><p class="sub"><small>' + (db.prev ? 'Mesmo período escolhido acima: ' + esc(db.range.label) + '.' : 'Todo o histórico.') + '</small></p><div class="kpis dks">' +
-      kpi('Recebido', E.money(c.received), deltaHTML(cmp), pv ? 'antes: ' + E.money(pv.received) : c.count + ' ' + plural(c.count, 'recebimento', 'recebimentos'), c.received > 0 ? 'ok' : '') +
-      kpi('A receber no período', E.money(c.due), '', c.dueCount + ' ' + plural(c.dueCount, 'parcela vence', 'parcelas vencem') + ' no período') +
-      kpi('Ainda em aberto', E.money(c.dueOpen), c.due > 0 ? '<span class="delta ' + (c.dueOpen > 0 ? 'down' : 'up') + '">' + pct + '% recebido</span>' : '', pv ? 'antes: ' + E.money(pv.dueOpen) : '', c.dueOpen > 0 ? 'bad' : '') +
-      '</div>';
-    if (c.received > 0) {
-      var bm = c.byMethod, rows = [['Pix', bm.pix], ['Dinheiro', bm.dinheiro], ['Sem forma informada', bm.outro]].filter(function (x) { return x[1] > 0.004; });
-      h += '<h3 style="margin:12px 0 2px">Recebido por forma de pagamento</h3><div class="lines">' + rows.map(function (x) { return '<div class="line"><span>' + x[0] + '</span><span><b>' + E.money(x[1]) + '</b> <small>' + Math.round(x[1] / c.received * 100) + '%</small></span></div>'; }).join('') + '</div>';
-    }
-    if (c.due > 0) h += '<div class="bar stack" role="img" aria-label="' + pct + '% das parcelas do período já recebido"><i class="later" style="width:' + pct + '%;background:var(--brand-2)"></i></div>';
-    if (c.estimated) h += '<div class="msg info">Algumas parcelas antigas não têm a data do recebimento guardada. Para elas o painel usa o vencimento como data. Os novos recebimentos já ficam com a data certa.</div>';
-    return h + '<p class="sub"><small>Recebido = dinheiro que entrou na data do pagamento (entrada e venda à vista contam na data da venda). A receber = parcelas a prazo que vencem no período.</small></p></section>';
-  }
-  function dashFlowHTML(db) {
-    var f = db.cur.flow, now = db.cashNow, max = Math.max(f.received, f.contributed, f.reinvested, f.bills, f.expenses, f.withdrawn, 0);
-    var row = function (label, v, cls) { return '<div class="mrow wide"><span>' + label + '</span><div class="mini"><i class="' + cls + '" style="width:' + (max > 0 ? v / max * 100 : 0) + '%"></i></div><b>' + E.money(v) + '</b></div>'; };
-    var h = '<section class="card"><h2>Para onde foi o dinheiro</h2><p class="sub"><small>' + esc(db.range.label.charAt(0).toUpperCase() + db.range.label.slice(1)) + '. Só conta o que entrou e saiu do caixa da feira.</small></p>';
-    if (max <= 0) return h + '<div class="empty">Nada recebido nem pago neste período.</div><p class="sub"><small>Caixa agora: <b>' + E.money(now.balance) + '</b>.</small></p></section>';
-    h += row('Recebido das vendas', f.received, 'ok') + (f.contributed > 0 ? row('Coloquei no negócio', f.contributed, 'ok') : '') + row('Reinvestido em compras', f.reinvested, 'inv') + row('Contas pagas', f.bills, 'late') + row('Despesas', f.expenses, 'late') + row('Retirado para mim', f.withdrawn, 'wd') +
-      '<div class="line" style="margin-top:6px"><span><b>Sobra do período</b></span><span style="color:' + (f.balance < 0 ? 'var(--bad)' : 'var(--ok)') + '"><b>' + E.money(f.balance) + '</b></span></div>' +
-      '<div class="line"><span><b>Em caixa agora</b> <small>(tudo desde o começo)</small></span><span><b>' + E.money(now.balance) + '</b></span></div>' +
-      '<div class="actions"><button class="btn small ghost" data-act="go" data-tab="contas">Registrar retirada</button></div></section>';
-    return h;
-  }
-  function dashContasHTML(db) {
-    var ps = db.payables, h = '<section class="card"><h2>Contas a pagar ' + (ps.lateCount ? badge('bad', ps.lateCount + ' ' + plural(ps.lateCount, 'vencida', 'vencidas')) : '') + '</h2>';
-    if (!ps.count) return h + '<div class="empty">Nenhuma conta em aberto.</div><div class="actions"><button class="btn small ghost" data-act="go" data-tab="contas">Nova conta</button></div></section>';
-    var proj = E.round2(db.cashNow.balance + db.receivable.open - ps.open);
-    h += '<div class="big">' + E.money(ps.open) + '</div><small>em ' + ps.count + ' ' + plural(ps.count, 'conta aberta', 'contas abertas') + '</small><div class="lines">' +
-      '<div class="line"><span>Vencido</span><span style="color:' + (ps.late > 0 ? 'var(--bad)' : 'inherit') + '"><b>' + E.money(ps.late) + '</b></span></div>' +
-      '<div class="line"><span>Vence em 7 dias</span><span><b>' + E.money(ps.next7) + '</b></span></div>' +
-      '<div class="line"><span>Vence em 30 dias</span><span><b>' + E.money(ps.next30) + '</b></span></div>' +
-      '<div class="line"><span>Se receber tudo e pagar tudo <small>(caixa + a receber − a pagar)</small></span><span style="color:' + (proj < 0 ? 'var(--bad)' : 'var(--ok)') + '"><b>' + E.money(proj) + '</b></span></div></div>' +
-      '<div class="actions"><button class="btn small" data-act="go" data-tab="contas">Ver e pagar contas</button></div></section>';
-    return h;
-  }
   /* cobrança pelo WhatsApp com a mensagem padrão (ou copia o texto se o cliente não tem telefone) */
   function chargeBtn(sale, parcel) {
     var row = { customerId: sale.customerId, sale: sale, parcel: parcel }, c = E.byId(S.customers, sale.customerId), text = E.chargeText(S, row, E.today());
@@ -3879,93 +3849,11 @@ button.zr.link:hover, button.cf-row.link:hover { background: var(--surface2); }
     }
     return h;
   }
-  function dashReceberHTML(db) {
-    var r = db.receivable, later = Math.max(0, r.open - r.late - r.next30);
-    var pc = function (v) { return r.open > 0 ? v / r.open * 100 : 0; };
-    var h = '<section class="card"><h2>A receber</h2>';
-    if (r.open <= 0.004) return h + '<div class="empty">Nada em aberto. Todas as parcelas estão recebidas.</div></section>';
-    h += '<div class="big">' + E.money(r.open) + '</div><small>em parcelas abertas</small>' +
-      '<div class="bar stack" role="img" aria-label="Atrasado ' + Math.round(pc(r.late)) + '%, próximos 30 dias ' + Math.round(pc(r.next30)) + '%, depois ' + Math.round(pc(later)) + '%">' +
-      '<i class="late" style="width:' + pc(r.late) + '%"></i><i class="soon" style="width:' + pc(r.next30) + '%"></i><i class="later" style="width:' + pc(later) + '%"></i></div>' +
-      '<div class="legend"><em class="late">Atrasado</em><em class="soon">Até 30 dias</em><em class="later">Depois</em></div>' +
-      '<div class="lines">' +
-      '<div class="line"><span>Atrasado ' + (r.late > 0 ? badge('bad', fin(Math.round(r.latePct * 1000) / 10) + '% do total') : '') + '</span><span style="color:' + (r.late > 0 ? 'var(--bad)' : 'inherit') + '"><b>' + E.money(r.late) + '</b></span></div>' +
-      '<div class="line"><span>Vence em 7 dias</span><span><b>' + E.money(r.next7) + '</b></span></div>' +
-      '<div class="line"><span>Vence em 30 dias</span><span><b>' + E.money(r.next30) + '</b></span></div></div>';
-    if (r.late > 0) {
-      var names = ['1 a 15 dias', '16 a 30 dias', '31 a 60 dias', 'mais de 60 dias'];
-      h += '<h3 style="margin:12px 0 2px">Atraso por tempo</h3>' + r.aging.map(function (v, i) { return v > 0 ? '<div class="line"><span>' + names[i] + '</span><span>' + E.money(v) + '</span></div>' : ''; }).join('');
-    }
-    return h + '<div class="actions"><button class="btn small ghost" data-act="go" data-tab="clientes">Ver clientes</button></div></section>';
-  }
-  function dashDevedoresHTML(db) {
-    var rows = db.debtors, tot = db.receivable.open, max = rows.reduce(function (m, d) { return Math.max(m, d.open); }, 0);
-    var h = '<section class="card"><h2>Clientes em débito ' + (rows.length ? badge(rows.some(function (d) { return d.late > 0; }) ? 'bad' : 'info', rows.length + ' ' + plural(rows.length, 'cliente', 'clientes')) : '') + '</h2>';
-    if (!rows.length) return h + '<div class="empty">Nenhum cliente em débito.</div></section>';
-    h += '<div class="list">' + rows.slice(0, 6).map(function (d) {
-      return '<button type="button" class="drow" data-act="go" data-tab="clientes"><div class="head"><b>' + esc(custName(d.customerId)) + '</b><b>' + E.money(d.open) + '</b></div>' +
-        '<div class="mini"><i style="width:' + (max > 0 ? d.open / max * 100 : 0) + '%" class="' + (d.late > 0 ? 'late' : 'ok') + '"></i></div>' +
-        '<small>' + d.parcels + ' ' + plural(d.parcels, 'parcela', 'parcelas') + ' · ' + (d.late > 0 ? '<span class="bad-t">' + E.money(d.late) + ' atrasado há ' + d.oldest + ' d</span>' : 'em dia') + '</small></button>';
-    }).join('') + '</div>' + (rows.length > 6 ? '<p class="sub" style="margin-top:8px"><small>Mostrando os 6 maiores de ' + rows.length + '.</small></p>' : '');
-    return h + '<p class="sub" style="margin-top:8px"><small>Total em débito: ' + E.money(tot) + '.</small></p></section>';
-  }
-  function dashChartHTML(db) {
-    var sr = db.series, max = sr.reduce(function (m, x) { return Math.max(m, x.revenue, x.profit, x.purchases); }, 0);
-    var hp = function (v) { return max > 0 && v > 0 ? Math.max(3, v / max * 100) : 0; };
-    var h = '<section class="card"><h2>Últimos 6 meses</h2>';
-    if (max <= 0) return h + '<div class="empty">Ainda não há compras nem vendas para mostrar.</div></section>';
-    h += '<div class="legend" style="margin-bottom:8px"><em class="cp">Compras</em><em class="cv">Vendas</em><em class="cl">Lucro bruto</em></div><div class="chart" role="img" aria-label="Compras, vendas e lucro bruto por mês">' +
-      sr.map(function (x) {
-        return '<div class="col"><div class="val">' + (x.revenue > 0 ? kfmt(x.revenue) : '') + '</div><div class="bars" title="' + E.fmonth(x.key) + ': compras ' + E.money(x.purchases) + ', vendas ' + E.money(x.revenue) + ', lucro ' + E.money(x.profit) + '">' +
-          '<i class="cp" style="height:' + hp(x.purchases) + '%"></i><i class="cv" style="height:' + hp(x.revenue) + '%"></i><i class="cl" style="height:' + hp(x.profit) + '%"></i></div><div class="mes">' + E.fmonth(x.key).slice(0, 3) + '</div></div>';
-      }).join('') + '</div><p class="sub" style="margin-top:8px"><small>Número acima das barras: vendas do mês (k = mil reais).</small></p></section>';
-    return h;
-  }
-  function dashMesesHTML(db) {
-    var r = db.receivable, max = r.months.reduce(function (m, x) { return Math.max(m, x.amount); }, r.late);
-    var h = '<section class="card"><h2>Quando o dinheiro entra</h2>';
-    if (r.open <= 0.004) return h + '<div class="empty">Nenhuma parcela em aberto.</div></section>';
-    var row = function (label, v, cls) { return '<div class="mrow"><span>' + label + '</span><div class="mini"><i class="' + cls + '" style="width:' + (max > 0 ? v / max * 100 : 0) + '%"></i></div><b>' + E.money(v) + '</b></div>'; };
-    if (r.late > 0) h += row('Atrasado', r.late, 'late');
-    h += r.months.map(function (m) { return row(E.fmonth(m.key), m.amount, 'ok'); }).join('');
-    return h + '<p class="sub" style="margin-top:8px"><small>Parcelas em aberto por mês de vencimento.</small></p></section>';
-  }
 
   /* ---------- PAINEL (visão de gestão) ---------- */
   function dueTxt(due, hoje) {
     var d = E.daysBetween(hoje, due);
     return d < 0 ? '<span class="bad-t">atrasada ' + (-d) + ' d</span>' : d === 0 ? '<b>hoje</b>' : d === 1 ? 'amanhã' : 'em ' + d + ' d';
-  }
-  function dashHeaderHTML(db) {
-    var dt = new Date().toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
-    return '<header class="dhead"><div><h1>Painel de gestão</h1><p class="muted">' + esc(dt.charAt(0).toUpperCase() + dt.slice(1)) + ' · indicadores de ' + esc(db.range.label) + '</p></div>' +
-      '<div class="dctl"><div class="seg four" role="tablist" aria-label="Período">' + PERIODS.map(function (x) { return '<button type="button" role="tab" aria-selected="' + (ui.dashP === x[0]) + '" data-act="dash-period" data-p="' + x[0] + '">' + x[1] + '</button>'; }).join('') + '</div>' +
-      '<div class="dquick"><button type="button" class="btn small" data-act="go" data-tab="vendas" data-sub="nova">+ Venda</button><button type="button" class="btn small ghost" data-act="go" data-tab="compras" data-sub="merc">+ Compra</button><button type="button" class="btn small ghost" data-act="new-expense">+ Despesa</button></div></div></header>';
-  }
-  function dashStripHTML(db, d) {
-    var c = db.cur, cmp = db.cmp, r = db.receivable, ps = db.payables, cash = db.cashNow.balance;
-    function tile(cls, label, value, foot, attrs) { return '<button type="button" class="dt ' + cls + '" ' + attrs + '><span class="dl">' + label + '</span><b>' + value + '</b><span class="df">' + foot + '</span></button>'; }
-    var st = E.statusOf(d.total, S.settings);
-    return '<div class="dstrip">' +
-      tile('', 'Faturamento', E.money(c.revenue), deltaHTML(cmp.revenue) || '<small>' + c.sales + ' ' + plural(c.sales, 'venda', 'vendas') + '</small>', 'data-act="go" data-tab="vendas" data-sub="feitas"') +
-      tile(c.net < 0 ? 'bad' : 'ok', 'Lucro líquido', E.money(c.net), deltaHTML(cmp.net) || '<small>após despesas</small>', 'data-act="go" data-tab="contas" data-sub="caixa"') +
-      tile(r.late > 0 ? 'warn' : '', 'A receber', E.money(r.open), r.late > 0 ? '<span class="bad-t">' + E.money(r.late) + ' atrasado</span>' : '<small>nada atrasado</small>', 'data-act="go" data-tab="contas" data-sub="receber"') +
-      tile(ps.late > 0 ? 'bad' : '', 'A pagar', E.money(ps.open), ps.late > 0 ? '<span class="bad-t">' + E.money(ps.late) + ' vencido</span>' : '<small>' + (ps.count ? E.money(ps.next7) + ' em 7 dias' : 'sem contas abertas') + '</small>', 'data-act="go" data-tab="contas" data-sub="pagar"') +
-      tile(cash < 0 ? 'bad' : '', 'Caixa agora', E.money(cash), '<small>entrou − saiu (com suprimentos)</small>', 'data-act="go" data-tab="contas" data-sub="caixa"') +
-      tile(st === 'urgent' ? 'bad' : st === 'near' ? 'warn' : 'ok', 'Estoque', d.total + ' ' + plural(d.total, 'cesta', 'cestas'), '<small>mín. ' + fin(S.settings.minCover) + ' · meta ' + fin(S.settings.target) + '</small>', 'data-act="go" data-tab="estoque" data-sub="pos"') + '</div>';
-  }
-  function dashEstoqueHTML(d) {
-    var limRows = d.limiting.slice(0, 3).map(function (g) {
-      var single = g.pids.length === 1 && g.key === g.pids[0] ? prod(g.pids[0]) : null, tot = single ? single.perBasket : E.groupTotal(S, g.key);
-      var have = g.pids.reduce(function (a, id) { return a + Math.max(0, d.stock[id]); }, 0), un = single ? single.unit : E.groupUnit(S, g.key);
-      return '<div class="line"><span><b>' + esc(g.name) + '</b><br><small>Cobre ' + Math.max(0, g.cov) + ' · tem ' + fin(have) + ' ' + esc(un) + ', usa ' + fin(tot) + ' por cesta</small></span>' +
-        (single ? '<span><button type="button" class="btn small ghost" data-act="set-optional" data-id="' + single.id + '">Não é obrigatório</button></span>' : '') + '</div>';
-    }).join('');
-    if (d.limiting.length > 3) limRows += '<p class="muted"><small>e mais ' + (d.limiting.length - 3) + ' em Estoque › Posição</small></p>';
-    return '<section class="card hero"><h2>Estoque ' + (d.groups.length ? covBadge(d.total) : '') + '</h2>' +
-      '<div class="big">' + d.total + '</div><small>' + plural(d.total, 'cesta montável', 'cestas montáveis') + ' · mínimo ' + fin(S.settings.minCover) + ' · meta ' + fin(S.settings.target) + '</small>' +
-      (d.groups.length ? '<p style="margin-top:10px"><b>O que limita as cestas:</b></p>' + limRows + '<small class="muted">Item que não é obrigatório em toda feira: toque em "Não é obrigatório".</small>' : '<p class="muted">Cadastre os produtos da cesta para ver quantas dá para montar.</p>') +
-      '<div class="actions"><button class="btn" data-act="go" data-tab="reposicao" data-sub="repor">Planejar reposição</button></div></section>';
   }
   function dashNextRecvHTML() {
     var hoje = E.today(), next = E.nextParcels(S, 5), h = '<section class="card"><div class="chead"><h2>Próximos recebimentos</h2><button type="button" class="linkbtn under" data-act="go" data-tab="contas" data-sub="receber">Ver todos</button></div>';
@@ -3973,24 +3861,6 @@ button.zr.link:hover, button.cf-row.link:hover { background: var(--surface2); }
     return h + '<div class="tscroll"><table class="dtab"><thead><tr><th>Vence</th><th>Cliente</th><th class="hm">Parcela</th><th class="num">Valor</th><th></th></tr></thead><tbody>' + next.map(function (r) {
       return '<tr><td class="dd"><b>' + E.fdate(r.parcel.due).slice(0, 5) + '</b><br><small>' + dueTxt(r.parcel.due, hoje) + '</small></td><td class="cl">' + esc(custName(r.customerId)) + '</td><td class="hm"><small>' + esc(parcelTag(r)) + ' · feira ' + E.fdate(r.sale.date).slice(0, 5) + '</small></td><td class="num"><b>' + E.money(E.aberto(r.parcel)) + '</b></td>' +
         '<td class="act"><span class="btns">' + chargeBtn(r.sale, r.parcel) + '<button type="button" class="btn small" data-act="recv-parcel" data-sale="' + r.sale.id + '" data-parcel="' + r.parcel.id + '">Receber</button></span></td></tr>';
-    }).join('') + '</tbody></table></div></section>';
-  }
-  function dashNextPayHTML() {
-    var hoje = E.today(), bills = S.payables.filter(E.billIsOpen).sort(function (a, b) { return a.due < b.due ? -1 : a.due > b.due ? 1 : 0; }).slice(0, 6);
-    var h = '<section class="card"><div class="chead"><h2>Próximos pagamentos</h2><button type="button" class="linkbtn under" data-act="go" data-tab="contas" data-sub="pagar">Ver todos</button></div>';
-    if (!bills.length) return h + '<div class="empty">Nenhuma conta a pagar em aberto.</div></section>';
-    return h + '<div class="tscroll"><table class="dtab"><thead><tr><th>Vence</th><th>Conta</th><th class="num">Valor</th><th></th></tr></thead><tbody>' + bills.map(function (b) {
-      return '<tr><td class="dd"><b>' + E.fdate(b.due).slice(0, 5) + '</b><br><small>' + dueTxt(b.due, hoje).replace('atrasada', 'vencida') + '</small></td><td class="cl">' + esc(b.desc || 'Conta') + (b.supplierId ? '<br><small>' + esc(supName(b.supplierId)) + '</small>' : '') + '</td><td class="num"><b>' + E.money(E.billOpen(b)) + '</b></td>' +
-        '<td class="act"><button type="button" class="btn small" data-act="pay-bill" data-id="' + b.id + '">Pagar</button></td></tr>';
-    }).join('') + '</tbody></table></div></section>';
-  }
-  function dashSalesRecentHTML() {
-    var rows = S.sales.slice().sort(function (a, b) { return a.date < b.date ? 1 : a.date > b.date ? -1 : 0; }).slice(0, 6);
-    var h = '<section class="card"><div class="chead"><h2>Últimas vendas</h2><button type="button" class="linkbtn under" data-act="sales-all">Ver todas</button></div>';
-    if (!rows.length) return h + '<div class="empty">Nenhuma venda registrada.</div></section>';
-    return h + '<div class="tscroll"><table class="dtab"><thead><tr><th>Data</th><th>Cliente</th><th class="hm num">Cestas</th><th class="num">Total</th><th class="hm num">Lucro</th><th>Situação</th></tr></thead><tbody>' + rows.map(function (x) {
-      var open = (x.parcels || []).reduce(function (a, p) { return a + E.aberto(p); }, 0), pr = E.saleProfit(x);
-      return '<tr><td class="dd"><b>' + E.fdate(x.date).slice(0, 5) + '</b></td><td class="cl">' + esc(custName(x.customerId)) + '</td><td class="hm num">' + fin(x.qty) + '</td><td class="num"><b>' + E.money(E.saleTotal(x)) + '</b></td><td class="hm num" style="color:' + (pr < 0 ? 'var(--bad)' : 'var(--ok)') + '">' + E.money(pr) + '</td><td class="st">' + (open > 0.004 ? badge('warn', 'Falta ' + E.money(open)) : badge('ok', 'Paga')) + '</td></tr>';
     }).join('') + '</tbody></table></div></section>';
   }
   function dashCestaHTML() {
@@ -4005,36 +3875,22 @@ button.zr.link:hover, button.cf-row.link:hover { background: var(--surface2); }
       '<p class="sub" style="margin-top:8px"><small>Considera só os itens da cesta (sacolas incluídas). Despesas, taxas e inadimplência ficam de fora.</small></p></section>';
   }
   /* painel no estilo de sistema de estoque: atividade, resumo, detalhes do estoque */
-  function dashActivityHTML(db, d) {
-    var hoje = E.today(), open = 0, late = 0, soon = 0;
-    E.allParcels(S).forEach(function (r) {
-      if (!E.isOpen(r.parcel)) return; open++;
-      if (r.parcel.due < hoje) late++; else if (E.daysBetween ? E.daysBetween(hoje, r.parcel.due) <= 7 : false) soon++;
-    });
-    var t = function (cls, n, label, sub, act) { return '<button type="button" class="zt ' + cls + '" data-act="go" ' + act + '><b>' + n + '</b><span>' + label + '</span><small>' + sub + '</small></button>'; };
-    return '<section class="zp"><h2>Atividade</h2><div class="zts">' +
-      t('blue', open, 'Parcelas', 'a receber', 'data-tab="contas" data-sub="receber"') + t('red', late, 'Parcelas', 'atrasadas', 'data-tab="contas" data-sub="receber"') +
-      t('green', soon, 'Parcelas', 'vencem em 7 dias', 'data-tab="contas" data-sub="receber"') + t('orange', d.total, plural(d.total, 'Cesta', 'Cestas'), 'montáveis agora', 'data-tab="estoque" data-sub="pos"') + '</div></section>';
-  }
-  function dashSummaryHTML(db) {
-    var ps = db.payables, row = function (l, v, cls, t, s, an) { return '<' + (t ? 'button type="button" ' + jumpAttrs(t, s, an) : 'div') + ' class="zr' + (t ? ' link' : '') + '"><span>' + l + '</span><b class="' + (cls || '') + '">' + v + '</b></' + (t ? 'button' : 'div') + '>'; };
-    return '<section class="zp"><h2>Resumo financeiro</h2>' + row('Caixa agora', E.money(db.cashNow.balance), db.cashNow.balance < 0 ? 'bad-t' : '', 'contas', 'caixa', 'a-extrato') + row('A receber', E.money(db.receivable.open), '', 'contas', 'receber', '') + (hasPay() ? row('A pagar', E.money(ps.open), ps.late > 0 ? 'bad-t' : '') : '') + row('Lucro líquido do período', E.money(db.cur.net), db.cur.net < 0 ? 'bad-t' : '', 'resultado', 'lucro', '') + '</section>';
-  }
-  function dashStockPanelHTML(d) {
-    var act = S.products.filter(function (p) { return !p.inactive && !p.deleted; }), low = 0, optional = 0;
-    act.forEach(function (p) { var cov = d.covOf[p.id]; if (cov != null && E.statusOf(cov, S.settings) === 'urgent') low++; if (cov == null) optional++; });
-    var n = act.length, ok = Math.max(0, n - low), pct = n ? Math.round(ok / n * 100) : 0, st = E.statusOf(d.total, S.settings);
-    var row = function (l, v, cls) { return '<div class="zr"><span class="' + (cls || '') + '">' + l + '</span><b class="' + (cls || '') + '">' + v + '</b></div>'; };
-    return '<section class="zp"><h2>Detalhes do estoque</h2><div class="zsplit"><div>' + row('Itens abaixo do mínimo', low, low ? 'bad-t' : '') + row('Itens ativos', n) + row('Cestas montáveis', d.total, st === 'urgent' ? 'bad-t' : '') + row('Mínimo / meta', fin(S.settings.minCover) + ' / ' + fin(S.settings.target)) + '</div>' +
-      '<div class="zdonut"><small>Itens em dia</small><div class="ring" style="--p:' + pct + '"><span>' + pct + '%</span></div></div></div>' +
-      '<div class="actions"><button class="btn small ghost" data-act="go" data-tab="reposicao" data-sub="repor">Planejar reposição</button></div></section>';
+  /* painel enxuto: só o que se confere de relance — parcelas a receber, em atraso e cestas prontas para vender */
+  function painelKpiHTML(d) {
+    var hoje = E.today(), open = 0, openN = 0, late = E.lateSummary(S, hoje);
+    E.allParcels(S).forEach(function (r) { if (E.isOpen(r.parcel)) { openN++; open = E.round2(open + E.aberto(r.parcel)); } });
+    var st = E.statusOf(d.total, S.settings), lim = (d.limiting || []).map(function (g) { return g.name; }).slice(0, 2).join(', ');
+    var k = function (cls, label, big, sub, attrs) { return '<button type="button" class="pk ' + cls + '" data-act="go" ' + attrs + '><span class="pk-l">' + label + '</span><b>' + big + '</b><small>' + sub + '</small></button>'; };
+    return '<div class="pn-kpis">' +
+      k('', 'A receber', E.money(open), openN + ' ' + plural(openN, 'parcela em aberto', 'parcelas em aberto'), 'data-tab="contas" data-sub="receber"') +
+      k(late.count ? 'bad' : '', 'Em atraso', E.money(late.sum), late.count ? late.count + ' ' + plural(late.count, 'parcela atrasada', 'parcelas atrasadas') : 'Nada em atraso', 'data-tab="contas" data-sub="receber"') +
+      k(st === 'urgent' ? 'bad' : '', 'Cestas prontas', fin(d.total), d.total > 0 ? 'para vender agora' : (lim ? 'falta: ' + esc(lim) : 'sem estoque para montar'), 'data-tab="estoque" data-sub="pos"') + '</div>';
   }
   function viewPainel(d) {
-    var db = E.dashboard(S, ui.dashP, E.today()), w = function (cls, html) { return '<div class="dc ' + cls + '">' + html + '</div>'; };
-    return '<div class="dash">' + w('c12', dashHeaderHTML(db)) + w('c8', dashActivityHTML(db, d)) + w('c4', dashSummaryHTML(db)) +
-      w('c6', dashStockPanelHTML(d)) + w('c6', dashNextRecvHTML()) + (hasPay() ? w('c8', dashChartHTML(db)) + w('c4', dashNextPayHTML()) : w('c12', dashChartHTML(db))) + w('c12', dashSalesRecentHTML()) +
-      w('c12', '<details class="zmore"><summary>Mais indicadores</summary><div class="dash">' + w('c12', dashStripHTML(db, d)) + w('c4', dashEstoqueHTML(d)) + w('c4', dashDevedoresHTML(db)) + w('c4', dashMesesHTML(db)) + w('c4', dashContasHTML(db)) + w('c8', dashKpisHTML(db)) + w('c4', dashCestaHTML()) +
-      w('c6', dashRecebimentosHTML(db)) + w('c6', dashFlowHTML(db)) + w('c12', dashReceberHTML(db)) + '</div></details>') + '</div>';
+    var dt = new Date().toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+    return '<div class="pn"><header class="dhead"><div><h1>Painel</h1><p class="muted">' + esc(dt.charAt(0).toUpperCase() + dt.slice(1)) + '</p></div>' +
+      '<div class="dquick"><button type="button" class="btn small" data-act="go" data-tab="vendas" data-sub="nova">+ Venda</button><button type="button" class="btn small ghost" data-act="go" data-tab="compras" data-sub="merc">+ Compra</button></div></header>' +
+      painelKpiHTML(d) + dashNextRecvHTML() + '</div>';
   }
 
   /* ---------- VENDAS ---------- */
@@ -6279,6 +6135,7 @@ button.zr.link:hover, button.cf-row.link:hover { background: var(--surface2); }
   /* arrumação única dos itens (inativa Assolan/sacolas 1-2 kg e unifica marcas); guarda cópia para desfazer */
   function tidyOnce() {
     if (!S.settings || S.settings.tidy1) return;
+    var ss = window.Sync && window.Sync.status(); if (!(ss && ss.signedIn) && !ui.guest) return; // só depois de entrar: a conta pode trazer outros dados
     try { localStorage.setItem(PRE_KEY, JSON.stringify({ v: 1, state: S })); } catch (e) { /* sem espaço: segue sem cópia */ }
     var r = E.tidyOnce(S); if (!r) return;
     save();
@@ -6498,7 +6355,6 @@ button.zr.link:hover, button.cf-row.link:hover { background: var(--surface2); }
       if (b.dataset.to === 'desp') { ui.pk = 'desp'; return go('compras'); }
       ui.vview = 'feitas'; ui.vf = { p: ui.dashP, cust: '', st: 'todas' }; return go('vendas');
     }
-    if (act === 'dash-period') { ui.dashP = b.dataset.p; try { localStorage.setItem(PERIOD_KEY, ui.dashP); } catch (e) { /* ignore */ } return render(); }
     if (act === 'quote-mode') {
       var nm = b.dataset.mode, pr0 = E.parseNum(ui.quote.price), q0 = E.parseNum(ui.quote.qty);
       if (nm !== ui.quote.mode && !isNaN(pr0) && pr0 > 0 && !isNaN(q0) && q0 > 0) ui.quote.price = fin(E.round2(nm === 'unit' ? pr0 / q0 : pr0 * q0));
