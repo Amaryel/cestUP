@@ -1031,8 +1031,16 @@
     return list.filter(function (x) { return x.date === d; }).map(function (x) { return { saleId: sale.id, parcelId: p.id, amount: x.amount, method: x.method, date: x.date }; });
   }
 
+  /* baixa de parcela: um só diálogo, venha do botão da parcela ou da ficha do cliente.
+     O valor pode passar da parcela escolhida; o que sobra abate as próximas parcelas em aberto do cliente. */
+  function openReceive(customerId, firstParcelId) {
+    var rows = E.receiveOrder(S, customerId, firstParcelId), first = rows[0];
+    if (!first) { toast('Este cliente não tem parcelas em aberto.'); return; }
+    var bal = E.customerBalance(S, customerId, E.today());
+    openPay({ kind: 'parcel', saleId: first.sale.id, parcelId: first.parcel.id, customerId: customerId, total: E.aberto(first.parcel), max: bal.open, title: custName(customerId) + ' · parcela de ' + E.fdate(first.parcel.due) });
+  }
   function openPay(cfg) {
-    ui.payDlg = { kind: cfg.kind, saleId: cfg.saleId, parcelId: cfg.parcelId, customerId: cfg.customerId, billId: cfg.billId, total: E.round2(cfg.total), max: E.round2(cfg.total), amt: fin(E.round2(cfg.total)), title: cfg.title, payMode: lastPayMode(), payPix: '', from: 'caixa', err: '' };
+    ui.payDlg = { kind: cfg.kind, saleId: cfg.saleId, parcelId: cfg.parcelId, customerId: cfg.customerId, billId: cfg.billId, total: E.round2(cfg.total), first: E.round2(cfg.total), max: E.round2(cfg.max != null ? cfg.max : cfg.total), amt: fin(E.round2(cfg.total)), title: cfg.title, payMode: lastPayMode(), payPix: '', from: 'caixa', err: '' };
     renderPay();
     var f = document.querySelector('#payModal [data-act="pay-ok"]'); if (f) f.focus();
   }
@@ -1044,8 +1052,9 @@
     root.hidden = false; document.body.classList.add('modal-open');
     root.innerHTML = '<div class="scrim" data-act="pay-cancel"></div><div class="sheet" role="dialog" aria-modal="true" aria-labelledby="pay-title">' +
       '<h2 id="pay-title">' + (d.kind === 'bill' ? 'Pagar ' : 'Receber ') + E.money(d.total) + '</h2><p class="sub">' + esc(d.title) + '</p>' +
-      (d.kind === 'parcel' ? '<div class="field"><label for="pay-amt">Valor recebido agora (R$)</label><input id="pay-amt" type="text" inputmode="decimal" autocomplete="off" data-payamt="1" value="' + esc(d.amt) + '"><small id="pay-amt-h">' + payAmtHelp(d) + '</small>' +
-        '<div class="actions" style="margin-top:6px"><button type="button" class="btn small ghost" data-act="pay-full">Receber tudo (' + E.money(d.max) + ')</button></div></div>' : '') +
+      (d.kind === 'parcel' ? '<div class="field"><label for="pay-amt">Valor recebido agora (R$)</label><input id="pay-amt" type="text" inputmode="decimal" autocomplete="off" data-payamt="1" value="' + esc(d.amt) + '"><div id="pay-amt-h" class="payhelp">' + payAmtHelp(d) + '</div>' +
+        '<div class="actions" style="margin-top:6px"><button type="button" class="btn small ghost" data-act="pay-first">Só esta parcela (' + E.money(d.first) + ')</button>' +
+        (d.max > d.first + 0.004 ? '<button type="button" class="btn small ghost" data-act="pay-full">Tudo do cliente (' + E.money(d.max) + ')</button>' : '') + '</div></div>' : '') +
       '<div class="field"><label>Como foi pago?</label><div id="payPick">' + payPickerHTML('dlg', d.total) + '</div></div>' +
       (d.kind === 'bill' ? '<div class="field"><label id="pfrom-l">De onde saiu o dinheiro?</label><div class="seg" role="radiogroup" aria-labelledby="pfrom-l" style="margin:0">' + [['caixa', 'Caixa da feira'], ['pessoal', 'Meu bolso (suprimento)']].map(function (m) { return '<button type="button" role="radio" aria-checked="' + (d.from === m[0]) + '" data-act="pay-from" data-m="' + m[0] + '">' + m[1] + '</button>'; }).join('') + '</div><small>Do caixa da feira diminui o caixa. Do seu bolso entra como suprimento e sai como pagamento: o caixa não muda.</small></div>' : '') +
       (d.err ? '<div class="msg bad" role="alert">' + esc(d.err) + '</div>' : '') +
@@ -1053,16 +1062,19 @@
   }
   function payAmtHelp(d) {
     var v = E.parseNum(d.amt);
-    if (isNaN(v) || v <= 0) return 'Digite quanto o cliente pagou.';
-    if (v > d.max + 0.004) return 'Maior que o valor em aberto (' + E.money(d.max) + ').';
-    return v >= d.max - 0.004 ? 'Quita a parcela.' : 'Pagamento parcial: continuam em aberto ' + E.money(E.round2(d.max - v)) + ', no mesmo vencimento.';
+    if (isNaN(v) || v <= 0) return '<small>Digite quanto o cliente pagou.</small>';
+    if (v > d.max + 0.004) return '<small class="bad">Maior que tudo o que o cliente deve (' + E.money(d.max) + ').</small>';
+    var plan = E.planReceive(S, d.customerId, v, d.parcelId);
+    return '<div class="plan">' + plan.map(function (x) {
+      return '<div class="pr-line"><span>Parcela de ' + E.fdate(x.parcel.due) + '</span><span>' + (x.left <= 0.004 ? '<b>quitada</b> · ' + E.money(x.use) : E.money(x.use) + ' · falta ' + E.money(x.left)) + '</span></div>';
+    }).join('') + '</div>';
   }
   function confirmPay() {
     var d = ui.payDlg, rcptEntries = null; if (!d) return;
     if (d.kind === 'parcel') {
       var av = E.parseNum(d.amt);
       if (isNaN(av) || av <= 0) { d.err = 'Informe o valor recebido.'; return renderPay(); }
-      if (av > d.max + 0.004) { d.err = 'O valor é maior que o que está em aberto (' + E.money(d.max) + ').'; return renderPay(); }
+      if (av > d.max + 0.004) { d.err = 'O valor é maior que tudo o que o cliente deve (' + E.money(d.max) + ').'; return renderPay(); }
       d.total = E.round2(av);
     }
     var sp = E.splitPay(d.total, d.payMode, d.payPix);
@@ -1072,16 +1084,10 @@
       var bill = E.byId(S.payables, d.billId); if (!bill) return closePay();
       E.payBillSplit(bill, E.today(), sp.splits, d.from);
       toast('Pagamento registrado.');
-    } else if (d.kind === 'parcel') {
-      var sale = E.byId(S.sales, d.saleId), p = sale && E.byId(sale.parcels, d.parcelId);
-      if (!p) return closePay();
-      E.receiveParcel(p, E.today(), sp.splits, d.total);
-      toast(E.isOpen(p) ? 'Recebimento parcial registrado. Falta ' + E.money(E.aberto(p)) + '.' : 'Recebimento registrado.');
-      rcptEntries = sp.splits.map(function (x) { return { saleId: sale.id, parcelId: p.id, amount: x.amount, method: x.method, date: E.today() }; });
     } else {
-      var r = E.receiveForCustomer(S, d.customerId, d.total, E.today(), sp.splits);
-      var ci = $('#rc-' + d.customerId); if (ci) ci.value = '';
-      toast(E.money(r.applied) + ' abatidos das parcelas mais antigas.');
+      var r = E.receiveForCustomer(S, d.customerId, d.total, E.today(), sp.splits, d.parcelId);
+      var nq = r.entries.filter(function (x, k, arr) { return arr.findIndex(function (y) { return y.parcelId === x.parcelId; }) === k; }).length;
+      toast('Recebimento registrado' + (nq > 1 ? ' em ' + nq + ' parcelas.' : '.'));
       rcptEntries = r.entries;
     }
     closePay(); commit();
@@ -1576,8 +1582,7 @@
       '<div class="kpi"><b style="color:' + (bal.late > 0 ? 'var(--bad)' : 'inherit') + '">' + E.money(bal.late) + '</b><span>Atrasado</span></div>' +
       '<div class="kpi"><b>' + E.money(bought) + '</b><span>Total comprado</span></div></div></section>';
     if (bal.open > 0) {
-      h += '<section class="card"><h2>Receber pagamento</h2><div class="row" style="align-items:end"><div class="field" style="margin:0"><label for="rc-' + c.id + '">Valor recebido (R$)</label><input id="rc-' + c.id + '" type="text" inputmode="decimal" placeholder="0,00"></div>' +
-        '<button class="btn" data-act="recv-customer" data-id="' + c.id + '">Receber</button></div><div id="rcmsg-' + c.id + '"></div><small>O valor abate as parcelas mais antigas primeiro.</small>' +
+      h += '<section class="card"><h2>Parcelas em aberto</h2><div class="actions" style="margin:0 0 10px"><button type="button" class="btn" data-act="recv-customer" data-id="' + c.id + '">Receber pagamento</button></div>' +
         '<div class="crows" style="margin-top:10px">' + parcels.map(function (x) {
           return '<div class="prow"><span class="pn"><b>' + E.money(E.aberto(x.parcel)) + '</b><small>Venda de ' + E.fdate(x.sale.date) + ' · vence ' + E.fdate(x.parcel.due) + '</small></span><span class="pv">' +
             E.parcelStatus(x.parcel).map(function (st) { return badge(st.cls, st.text); }).join(' ') + '</span></div>';
@@ -3088,7 +3093,7 @@
       var pw = $('#g-pass'), show = pw.type === 'password'; pw.type = show ? 'text' : 'password';
       b.textContent = show ? 'Ocultar' : 'Mostrar'; b.setAttribute('aria-pressed', String(show)); return;
     }
-    if (act === 'pay-full') { if (ui.payDlg) { ui.payDlg.amt = fin(ui.payDlg.max); ui.payDlg.total = ui.payDlg.max; ui.payDlg.err = ''; renderPay(); } return; }
+    if (act === 'pay-full' || act === 'pay-first') { var pdl = ui.payDlg; if (pdl) { var tv = act === 'pay-full' ? pdl.max : pdl.first; pdl.amt = fin(tv); pdl.total = tv; pdl.err = ''; renderPay(); } return; }
     if (act === 'pay-from') { if (ui.payDlg) { ui.payDlg.from = b.dataset.m; renderPay(); } return; }
     if (act === 'pay-bill') { var bl = E.byId(S.payables, b.dataset.id); if (bl) openPay({ kind: 'bill', billId: bl.id, total: E.billOpen(bl), title: bl.desc }); return; }
     if (act === 'undo-bill') { var bu = E.byId(S.payables, b.dataset.id); if (bu) { E.undoBill(bu); toast('Pagamento desfeito.'); commit(); } return; }
@@ -3171,17 +3176,11 @@
     if (act === 'recv-parcel' || act === 'undo-parcel') {
       var sale = E.byId(S.sales, b.dataset.sale), p = sale && E.byId(sale.parcels, b.dataset.parcel);
       if (!p) return;
-      if (act === 'recv-parcel') return openPay({ kind: 'parcel', saleId: sale.id, parcelId: p.id, total: E.aberto(p), title: custName(sale.customerId) + ' · parcela de ' + E.fdate(p.due) });
+      if (act === 'recv-parcel') return openReceive(sale.customerId, p.id);
       E.undoParcel(p); toast('Recebimento desfeito.'); commit();
       return;
     }
-    if (act === 'recv-customer') {
-      var inp = $('#rc-' + b.dataset.id), v = E.parseNum(inp.value), box = $('#rcmsg-' + b.dataset.id);
-      if (isNaN(v) || v <= 0) { box.innerHTML = '<div class="msg bad">Informe um valor maior que zero.</div>'; return; }
-      var bal = E.customerBalance(S, b.dataset.id, E.today());
-      if (v > bal.open + 0.004) { box.innerHTML = '<div class="msg bad">O valor passa do saldo em aberto (' + E.money(bal.open) + ').</div>'; return; }
-      return openPay({ kind: 'customer', customerId: b.dataset.id, total: v, title: custName(b.dataset.id) + ' · abate das parcelas mais antigas' });
-    }
+    if (act === 'recv-customer') return openReceive(b.dataset.id, null);
     if (act === 'del') {
       if (b.dataset.armed) { return doDelete(b.dataset.kind, b.dataset.id); }
       b.dataset.armed = '1'; b.classList.add('armed'); b.textContent = 'Confirmar exclusão';
@@ -3372,7 +3371,7 @@
     if (t.dataset.payamt) {
       var pd = ui.payDlg; if (!pd) return; pd.amt = t.value; pd.err = '';
       var pv = E.parseNum(t.value); if (!isNaN(pv) && pv > 0 && pv <= pd.max + 0.004) { pd.total = E.round2(pv); var pt = $('#pay-title'), pk = $('#payPick'); if (pt) pt.textContent = 'Receber ' + E.money(pd.total); if (pk) pk.innerHTML = payPickerHTML('dlg', pd.total); }
-      var ph = $('#pay-amt-h'); if (ph) ph.textContent = payAmtHelp(pd); return;
+      var ph = $('#pay-amt-h'); if (ph) ph.innerHTML = payAmtHelp(pd); return;
     }
     if (t.dataset.split) return splitInput(t);
     if (t.dataset.pay) {
@@ -3481,4 +3480,12 @@
   window.addEventListener('appinstalled', function () { deferredInstall = null; var b = $('#installBtn'); if (b) b.hidden = true; toast('App instalado.'); });
   var ib = $('#installBtn'); if (ib) ib.addEventListener('click', function () { if (deferredInstall) { deferredInstall.prompt(); deferredInstall = null; ib.hidden = true; } });
   window.__app = { get state() { return S; }, render: render, go: go, commit: commit, applyRemote: applyRemote };
+})();
+
+/* trava de zoom: o app ocupa a tela inteira e não deve ampliar com duplo toque ou pinça (iOS ignora user-scalable) */
+(function () {
+  ['gesturestart', 'gesturechange', 'gestureend'].forEach(function (n) { document.addEventListener(n, function (e) { e.preventDefault(); }, { passive: false }); });
+  var last = 0;
+  document.addEventListener('touchend', function (e) { var t = Date.now(); if (t - last < 320 && e.target && !/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) e.preventDefault(); last = t; }, { passive: false });
+  document.addEventListener('touchmove', function (e) { if (e.touches && e.touches.length > 1) e.preventDefault(); }, { passive: false });
 })();

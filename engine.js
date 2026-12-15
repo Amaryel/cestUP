@@ -738,12 +738,31 @@
   }
 
   /* abate primeiro as parcelas abertas mais antigas */
-  function receiveForCustomer(state, customerId, value, date, splits) {
+  /* parcelas em aberto do cliente na ordem de baixa: a escolhida primeiro (se houver), depois as mais antigas */
+  function receiveOrder(state, customerId, firstId) {
+    var rows = allParcels(state).filter(function (r) { return r.customerId === customerId && isOpen(r.parcel); });
+    rows.sort(function (a, b) {
+      if (firstId) { var fa = a.parcel.id === firstId, fb = b.parcel.id === firstId; if (fa !== fb) return fa ? -1 : 1; }
+      return a.parcel.due < b.parcel.due ? -1 : a.parcel.due > b.parcel.due ? 1 : (a.sale.date < b.sale.date ? -1 : a.sale.date > b.sale.date ? 1 : 0);
+    });
+    return rows;
+  }
+  /* prévia da distribuição de um valor: [{ sale, parcel, use, left }] sem alterar nada */
+  function planReceive(state, customerId, value, firstId) {
+    var rem = round2(value), out = [];
+    if (!(rem > 0)) return out;
+    receiveOrder(state, customerId, firstId).forEach(function (r) {
+      if (rem <= 0.004) return;
+      var open = aberto(r.parcel), use = round2(Math.min(open, rem));
+      out.push({ sale: r.sale, parcel: r.parcel, use: use, left: round2(open - use) }); rem = round2(rem - use);
+    });
+    return out;
+  }
+  function receiveForCustomer(state, customerId, value, date, splits, firstId) {
     var rem = round2(value);
     var queue = (splits && splits.length ? splits : [{ amount: rem }]).map(function (x) { return { method: x.method, amount: x.amount }; });
     if (!(rem > 0)) return { applied: 0, leftover: 0 };
-    var rows = allParcels(state).filter(function (r) { return r.customerId === customerId && isOpen(r.parcel); });
-    rows.sort(function (a, b) { return a.parcel.due < b.parcel.due ? -1 : a.parcel.due > b.parcel.due ? 1 : (a.sale.date < b.sale.date ? -1 : a.sale.date > b.sale.date ? 1 : 0); });
+    var rows = receiveOrder(state, customerId, firstId);
     var applied = 0, entries = [];
     for (var i = 0; i < rows.length && rem > 0.004; i++) {
       var p = rows[i].parcel, open = aberto(p), use = round2(Math.min(open, rem));
@@ -1766,7 +1785,7 @@
     derive: derive, statusOf: statusOf, dashboard: dashboard, periodRange: periodRange, variation: variation, monthAdd: monthAdd, unitCost: unitCost, priceHistory: priceHistory, priceBoard: priceBoard, knownPlaces: knownPlaces, normText: normText, defaultItems: defaultItems, basketCost: basketCost, setPayDate: setPayDate, planner: planner, planDefaults: planDefaults, PLAN_TERMS: PLAN_TERMS, setDue: setDue, swapAdvice: swapAdvice, receiptsMetrics: receiptsMetrics,
     replenish: replenish, lastSupplier: lastSupplier,
     recebido: recebido, aberto: aberto, isOpen: isOpen, isOverdue: isOverdue, allParcels: allParcels,
-    customerBalance: customerBalance, lateSummary: lateSummary, receiveForCustomer: receiveForCustomer,
+    customerBalance: customerBalance, lateSummary: lateSummary, receiveForCustomer: receiveForCustomer, planReceive: planReceive, receiveOrder: receiveOrder,
     receiveParcel: receiveParcel, billPaid: billPaid, billOpen: billOpen, billIsOpen: billIsOpen, payBill: payBill, payBillSplit: payBillSplit, undoBill: undoBill, billStatus: billStatus, payablesSummary: payablesSummary, cashflow: cashflow, cashLedger: cashLedger, cashByMethod: cashByMethod, setMethod: setMethod, ownerCapital: ownerCapital, expensesSummary: expensesSummary, EXPENSE_CATS: EXPENSE_CATS, purchaseTotal: purchaseTotal, shoppingPlan: shoppingPlan, paysOf: paysOf, splitPay: splitPay, methodName: methodName, METHODS: METHODS, undoParcel: undoParcel, parcelStatus: parcelStatus, buildParcels: buildParcels,
     isRice: isRice, GROUPS: GROUPS, groupMembers: groupMembers, groupReq: groupReq, groupKeys: groupKeys, groupTotal: groupTotal, groupUnit: groupUnit, detectGroup: detectGroup, setGroupMode: setGroupMode, buildSaleItems: buildSaleItems, diffMods: diffMods, checkSale: checkSale, makeSale: makeSale,
     saleTotal: saleTotal, saleProfit: saleProfit, cash: cash, monthlyFlow: monthlyFlow, nextParcels: nextParcels,

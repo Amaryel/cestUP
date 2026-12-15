@@ -733,5 +733,20 @@ eq('migração idempotente', JSON.stringify(E.migrate(JSON.parse(JSON.stringify(
   eq('vendas passam a apontar o produto único', w.sales.every(s => Object.keys(s.items).every(id => !!E.byId(w.products, id))), true);
   eq('segunda aplicação não muda nada', [E.recomposePlan(E.migrate(JSON.parse(JSON.stringify(w)))).sets.length, E.setPrefNote(w.customers[0].note, ['Arroz branco'])], [0, 'Entrega à tarde | Prefere: Arroz branco']);
 }
+// baixa unificada: valor acima da parcela escolhida abate as próximas
+{
+  const mkp = E.migrate(JSON.parse(JSON.stringify(st)));
+  const cid = c, sl = mkp.sales.find(s => s.customerId === cid);
+  sl.parcels = [{ id: 'q1', amount: 100, due: '2027-01-10', received: 0, paid: false, kind: 'parcela' }, { id: 'q2', amount: 100, due: '2027-02-10', received: 0, paid: false, kind: 'parcela' }];
+  const rows = E.receiveOrder(mkp, cid, null);
+  eq('ordem de baixa: mais antiga primeiro', rows.map(r => r.parcel.id), ['q1', 'q2']);
+  if (rows.length >= 2) {
+    const second = rows[1].parcel, firstOpen = E.aberto(rows[0].parcel), secOpen = E.aberto(second);
+    const plan = E.planReceive(mkp, cid, secOpen + 10, second.id);
+    eq('prévia: escolhida primeiro, sobra vai para a mais antiga', [plan[0].parcel.id, plan[0].left, plan[1].parcel.id], [second.id, 0, rows[0].parcel.id]);
+    const r2 = E.receiveForCustomer(mkp, cid, secOpen + 10, '2026-11-12', null, second.id);
+    eq('baixa unificada aplica tudo', [r2.applied, r2.leftover, E.aberto(second), E.aberto(rows[0].parcel)], [E.round2(secOpen + 10), 0, 0, E.round2(firstOpen - 10)]);
+  }
+}
 console.log(fails ? '\n' + fails + ' FALHA(S)' : '\nTODOS OS TESTES PASSARAM');
 process.exit(fails ? 1 : 0);
