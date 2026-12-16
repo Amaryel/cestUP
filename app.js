@@ -1268,41 +1268,60 @@
     return h;
   }
 
-  function vendasFeitasHTML() {
-    if (ui.saleOpen && E.byId(S.sales, ui.saleOpen)) return saleDetailHTML(E.byId(S.sales, ui.saleOpen));
-    ui.saleOpen = null;
-    var f = vfDraft(), hoje = E.today(), rg = E.periodRange(f.p, hoje);
-    var sales = S.sales.filter(function (s) {
+  function vfFiltered() {
+    var f = vfDraft(), hoje = E.today(), rg = E.periodRange(f.p, hoje), q = E.normText(f.q || '');
+    return S.sales.map(function (s, i) { return { s: s, i: i }; }).filter(function (o) {
+      var s = o.s;
       if (s.date < rg.from || s.date > rg.to) return false;
       if (f.cust && s.customerId !== f.cust) return false;
+      if (q && E.normText(custName(s.customerId)).indexOf(q) < 0) return false;
       var open = s.parcels.some(function (p) { return E.isOpen(p); });
       if (f.st === 'abertas' && !open) return false;
       if (f.st === 'quitadas' && open) return false;
+      if (f.st === 'atrasadas' && !s.parcels.some(function (p) { return E.isOverdue(p, hoje); })) return false;
       return true;
-    }).sort(function (a, b) { return a.date < b.date ? 1 : a.date > b.date ? -1 : 0; });
-    var tot = 0, prof = 0, rec = 0, abr = 0, cestas = 0;
+    }).sort(function (a, b) { return a.s.date < b.s.date ? 1 : a.s.date > b.s.date ? -1 : b.i - a.i; }).map(function (o) { return o.s; });
+  }
+  /* resumo + lista (agrupada por mês, da venda mais recente para a mais antiga) */
+  function vfResultHTML() {
+    var hoje = E.today(), sales = vfFiltered(), tot = 0, prof = 0, rec = 0, abr = 0, cestas = 0;
     sales.forEach(function (s) {
       tot += E.saleTotal(s); prof += E.saleProfit(s); cestas += E.num(s.qty);
       s.parcels.forEach(function (p) { rec += E.recebido(p); abr += E.aberto(p); });
     });
-    var custs = S.customers.slice().sort(function (a, b) { return a.name.localeCompare(b.name, 'pt-BR'); });
-    var sel = function (id, label, bind, cur, opts) {
-      return '<div class="field"><label for="' + id + '">' + label + '</label><select id="' + id + '" data-bind="' + bind + '">' + opts.map(function (o) { return '<option value="' + o[0] + '"' + (cur === o[0] ? ' selected' : '') + '>' + esc(o[1]) + '</option>'; }).join('') + '</select></div>';
-    };
-    var STS = [['todas', 'Todas'], ['abertas', 'Com valor a receber'], ['quitadas', 'Totalmente recebidas']];
-    var plab = (PERIODS.filter(function (x) { return x[0] === f.p; })[0] || [0, ''])[1], slab = (STS.filter(function (x) { return x[0] === f.st; })[0] || [0, ''])[1];
-    var clab = f.cust ? custName(f.cust) : 'Todos os clientes';
     var h = '<section class="card"><div class="kpis three"><div class="kpi"><b>' + E.money(tot) + '</b><span>Vendido · ' + sales.length + '</span></div>' +
       '<div class="kpi"><b>' + E.money(abr) + '</b><span>A receber</span></div>' +
       '<div class="kpi"><b style="color:' + (prof < 0 ? 'var(--bad)' : 'var(--ok)') + '">' + E.money(prof) + '</b><span>Lucro bruto</span></div></div>' +
-      '<details class="filters" data-keep="vfOpen"' + (ui.vfOpen ? ' open' : '') + '><summary><span>Filtros</span><small>' + esc(plab + ' · ' + slab + ' · ' + clab) + '</small></summary>' +
-      '<div class="row">' + sel('vf-p', 'Período', 'vf.p', f.p, PERIODS) + sel('vf-st', 'Situação', 'vf.st', f.st, STS) + '</div>' +
-      sel('vf-c', 'Cliente', 'vf.cust', f.cust, [['', 'Todos os clientes']].concat(custs.map(function (c) { return [c.id, c.name]; }))) + '</details>' +
       (sales.length ? '<small>' + fin(cestas) + ' ' + plural(cestas, 'cesta', 'cestas') + ' · ' + E.money(rec) + ' já recebido.</small>' : '') + '</section>';
     h += '<section class="card" style="margin-top:12px">';
-    if (!sales.length) h += '<div class="empty">' + (S.sales.length ? 'Nenhuma venda com esses filtros.' : 'Nenhuma venda registrada ainda.') + '</div>';
-    else h += '<div class="crows">' + sales.map(function (s) { return saleRowHTML(s, hoje); }).join('') + '</div>';
+    if (!sales.length) return h + '<div class="empty">' + (S.sales.length ? 'Nenhuma venda com esses filtros.' : 'Nenhuma venda registrada ainda.') + '</div></section>';
+    var cur = '', buf = [];
+    var flush = function () { if (buf.length) h += '<div class="crows">' + buf.join('') + '</div>'; buf = []; };
+    sales.forEach(function (s) {
+      var k = s.date.slice(0, 7);
+      if (k !== cur) {
+        flush(); cur = k;
+        var grp = sales.filter(function (x) { return x.date.slice(0, 7) === k; }), gt = 0;
+        grp.forEach(function (x) { gt += E.saleTotal(x); });
+        h += '<h3 class="vf-month"><span>' + esc(monthLabel(k)) + '</span><small>' + grp.length + ' ' + plural(grp.length, 'venda', 'vendas') + ' · ' + E.money(gt) + '</small></h3>';
+      }
+      buf.push(saleRowHTML(s, hoje));
+    });
+    flush();
     return h + '</section>';
+  }
+  function vendasFeitasHTML() {
+    if (ui.saleOpen && E.byId(S.sales, ui.saleOpen)) return saleDetailHTML(E.byId(S.sales, ui.saleOpen));
+    ui.saleOpen = null;
+    var f = vfDraft(), custs = S.customers.slice().sort(function (a, b) { return a.name.localeCompare(b.name, 'pt-BR'); });
+    var sel = function (id, label, bind, cur, opts) {
+      return '<div class="field"><label for="' + id + '">' + label + '</label><select id="' + id + '" data-bind="' + bind + '">' + opts.map(function (o) { return '<option value="' + o[0] + '"' + (cur === o[0] ? ' selected' : '') + '>' + esc(o[1]) + '</option>'; }).join('') + '</select></div>';
+    };
+    var STS = [['todas', 'Todas'], ['abertas', 'Com valor a receber'], ['atrasadas', 'Atrasadas'], ['quitadas', 'Totalmente recebidas']];
+    var h = '<section class="card vf-bar"><div class="field" style="margin:0 0 8px"><label for="vf-q">Buscar cliente</label><input id="vf-q" type="search" data-vfq="1" autocomplete="off" placeholder="Nome do cliente" value="' + esc(f.q || '') + '"></div>' +
+      '<div class="row">' + sel('vf-p', 'Período', 'vf.p', f.p, PERIODS) + sel('vf-st', 'Situação', 'vf.st', f.st, STS) + '</div>' +
+      sel('vf-c', 'Cliente', 'vf.cust', f.cust, [['', 'Todos os clientes']].concat(custs.map(function (c) { return [c.id, c.name]; }))) + '</section>';
+    return h + '<div id="vfResult" style="margin-top:12px">' + vfResultHTML() + '</div>';
   }
 
   function basketText(items) {
@@ -3380,6 +3399,7 @@
 
   document.addEventListener('input', function (e) {
     var t = e.target;
+    if (t.dataset.vfq) { vfDraft().q = t.value; var vr = $('#vfResult'); if (vr) vr.innerHTML = vfResultHTML(); return; }
     if (t.id === 'q-place') { ui.place = t.value; savePlace(t.value); if (ui.quote.pid) $('#quoteOut').innerHTML = quoteHTML(); return; }
     if (t.id === 'q-search') { ui.quote.q = t.value; ui.quote.pid = ''; $('#quoteOut').innerHTML = quoteHTML(); return; }
     if (t.dataset.quote) { ui.quote[t.dataset.quote] = t.value; if (t.dataset.quote === 'qty') ui.quote.qtyWhy = ''; var qo = $('#quoteResult'); if (qo) qo.innerHTML = quoteResultHTML(); return; }
