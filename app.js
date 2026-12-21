@@ -2301,24 +2301,41 @@
     if (kind === 'more') return moreRp(d);
     return E.replenish(S, planT(), d);
   }
+  /* lista única com tudo que falta; cada item mostra o último fornecedor. Dá para marcar itens (ou todos de um fornecedor) e copiar o pedido de cotação */
+  function repSel(kind) { ui.repSel = ui.repSel || {}; return ui.repSel[kind] || 'all'; }
   function replHTML(rp, emptyText, kind) {
-    if (!rp.groups.length) return '<div class="empty">' + emptyText + '</div>';
-    var off = kind ? repOff(kind) : {}, kept = kind ? repKeep(rp, kind) : rp, keptTotal = {};
-    kept.groups.forEach(function (g) { keptTotal[g.supplierId || ''] = g.total; });
-    var h = rp.groups.map(function (g) {
-      return '<div class="rgroup"><div class="rhead"><b>' + esc(g.name) + '</b><span>' + E.money(keptTotal[g.supplierId || ''] || 0) + '</span></div>' +
-        g.items.map(function (r) {
-          var how = r.packs ? r.packs + ' × ' + (r.packLabel || 'embalagem') + ' (' + fin(r.qty) + ' ' + r.unit + ')' : fin(r.qty) + ' ' + r.unit;
-          var each = r.unitCost == null ? 'sem compra anterior' : fin(r.qty) + ' ' + r.unit + ' × ' + E.money(r.unitCost);
-          if (r.costFrom) each += ' · último preço pago em ' + r.costFrom;
-          return '<div class="rrow' + (off[r.pid] ? ' off' : '') + '">' + (kind ? '<input type="checkbox" class="rck" data-roff="' + kind + '" data-pid="' + r.pid + '" aria-label="Comprar ' + esc(r.name) + '"' + (off[r.pid] ? '' : ' checked') + '>' : '') +
-            '<div class="rn"><b>' + esc(r.name) + '</b><small>Falta ' + fin(r.falta) + ' ' + r.unit + ' · comprar ' + how + '</small></div>' +
-            '<div class="rp"><b>' + (r.unitCost == null ? '—' : E.money(r.cost)) + '</b><small>' + each + '</small>' + ((r.unitCost == null || r.costFrom) && /arroz/i.test(r.name) ? '<button type="button" class="btn small ghost" data-act="rice-hist">Conferir compras do arroz</button>' : '') + '</div></div>';
-        }).join('') + (kind ? '<div class="rfoot"><button type="button" class="btn small ghost" data-act="copy-sup" data-kind="' + kind + '" data-sup="' + esc(g.supplierId || '') + '">Copiar lista para ' + esc(g.name === 'Sem fornecedor definido' ? 'enviar' : g.name) + '</button></div>' : '') + '</div>';
+    if (!rp.items.length) return '<div class="empty">' + emptyText + '</div>';
+    var off = kind ? repOff(kind) : {}, kept = kind ? repKeep(rp, kind) : rp;
+    var rows = rp.items.slice().sort(function (x, y) { return x.name.localeCompare(y.name, 'pt-BR'); });
+    var sups = {}; rows.forEach(function (r) { sups[r.supplierId || ''] = r.supplierId ? supName(r.supplierId) : 'Sem fornecedor definido'; });
+    var cur = repSel(kind), h = '';
+    if (kind) h += '<div class="rsel"><div class="field" style="margin:0"><label for="rsel-' + kind + '">Selecionar para cotação</label><select id="rsel-' + kind + '" data-rsel="' + kind + '">' +
+      '<option value="all"' + (cur === 'all' ? ' selected' : '') + '>Todos os itens</option><option value="none"' + (cur === 'none' ? ' selected' : '') + '>Nenhum</option>' +
+      Object.keys(sups).sort(function (p, q) { return sups[p].localeCompare(sups[q], 'pt-BR'); }).map(function (k) { return '<option value="s:' + esc(k) + '"' + (cur === 's:' + k ? ' selected' : '') + '>Só os de ' + esc(sups[k]) + '</option>'; }).join('') +
+      '</select></div><small>' + kept.items.length + ' de ' + rp.items.length + ' ' + plural(rp.items.length, 'item marcado', 'itens marcados') + '</small></div>';
+    h += '<div class="rgroup">' + rows.map(function (r) {
+      var how = r.packs ? r.packs + ' × ' + (r.packLabel || 'embalagem') + ' (' + fin(r.qty) + ' ' + r.unit + ')' : fin(r.qty) + ' ' + r.unit;
+      var each = r.unitCost == null ? 'sem compra anterior' : E.money(r.unitCost) + '/' + r.unit;
+      if (r.costFrom) each += ' · preço de ' + r.costFrom;
+      return '<div class="rrow' + (off[r.pid] ? ' off' : '') + '">' + (kind ? '<input type="checkbox" class="rck" data-roff="' + kind + '" data-pid="' + r.pid + '" aria-label="Incluir ' + esc(r.name) + '"' + (off[r.pid] ? '' : ' checked') + '>' : '') +
+        '<div class="rn"><b>' + esc(r.name) + '</b><small>Falta ' + fin(r.falta) + ' ' + r.unit + ' · comprar ' + how + '</small>' +
+        '<small>Último fornecedor: ' + esc(r.supplierId ? supName(r.supplierId) : 'não definido') + '</small></div>' +
+        '<div class="rp"><b>' + (r.unitCost == null ? '—' : E.money(r.cost)) + '</b><small>' + each + '</small>' + ((r.unitCost == null || r.costFrom) && /arroz/i.test(r.name) ? '<button type="button" class="btn small ghost" data-act="rice-hist">Conferir compras do arroz</button>' : '') + '</div></div>';
     }).join('');
-    h += '<div class="rtotal"><span>Custo estimado</span><b>' + E.money(kept.total) + '</b></div>';
+    if (kind) h += '<div class="rfoot"><button type="button" class="btn small" data-act="copy-quote" data-kind="' + kind + '"' + (kept.items.length ? '' : ' disabled') + '>Copiar pedido de cotação (' + kept.items.length + ')</button></div>';
+    h += '</div><div class="rtotal"><span>Custo estimado' + (kind ? ' dos marcados' : '') + '</span><b>' + E.money(kept.total) + '</b></div>';
     if (kept.unknownCost) h += '<small>' + kept.unknownCost + ' ' + plural(kept.unknownCost, 'item sem compra anterior ficou', 'itens sem compra anterior ficaram') + ' fora do custo estimado.</small>';
     return h;
+  }
+  function repRender(kk) {
+    var dx = E.derive(S), box = kk === 'more' ? $('#planMoreOut') : kk === 'min' ? $('#planMinOut') : $('#planOut');
+    if (box) box.innerHTML = kk === 'more' ? moreOutHTML(dx) : kk === 'min' ? replHTML(E.replenish(S, S.settings.minCover, dx), 'O estoque está no mínimo ou acima. Nada urgente.', 'min') : planHTML(dx);
+  }
+  /* pedido de cotação com os itens marcados (cumprimenta o fornecedor escolhido, se houver) */
+  function quoteText(rp, kind) {
+    var kept = repKeep(rp, kind); if (!kept.items.length) return '';
+    var sel = repSel(kind), nm = sel.indexOf('s:') === 0 && sel.slice(2) ? supName(sel.slice(2)) : '';
+    return (nm ? 'Olá, ' + nm + '! ' : 'Olá! ') + 'Poderia fazer a cotação dos seguintes itens para mim?\n\n' + kept.items.slice().sort(function (x, y) { return x.name.localeCompare(y.name, 'pt-BR'); }).map(function (r) { return '• ' + r.name + ': ' + fin(r.qty) + ' ' + r.unit; }).join('\n');
   }
   /* lista só com nomes e quantidades de um fornecedor, para colar no WhatsApp e pedir preço */
   function supText(rp, kind, supId) {
@@ -3355,6 +3372,7 @@
       if (kc === 'more') return copyText(replText(rpk, 'Compras para montar mais ' + planMore() + ' ' + plural(planMore(), 'cesta', 'cestas'), true));
       return copyText(replText(rpk, 'Reposição de estoque (meta ' + fin(planT()) + ' cestas)'));
     }
+    if (act === 'copy-quote') { var qt = quoteText(repFor(b.dataset.kind, E.derive(S)), b.dataset.kind); return qt ? copyText(qt) : toast('Marque ao menos um item.'); }
     if (act === 'copy-sup') { var ds = E.derive(S), tx = supText(repFor(b.dataset.kind, ds), b.dataset.kind, b.dataset.sup || ''); return tx ? copyText(tx) : toast('Nenhum item marcado para este fornecedor.'); }
     if (act === 'open-cust') return openCust(b.dataset.id);
     if (act === 'close-cust') { ui.custOpen = null; render(); return window.scrollTo(0, 0); }
@@ -3502,9 +3520,14 @@
   document.addEventListener('change', function (e) {
     if (e.target.dataset && e.target.dataset.roff) {
       var kk = e.target.dataset.roff, of = repOff(kk); if (e.target.checked) delete of[e.target.dataset.pid]; else of[e.target.dataset.pid] = true;
-      var dx = E.derive(S), box = kk === 'more' ? $('#planMoreOut') : kk === 'min' ? $('#planMinOut') : $('#planOut');
-      if (box) box.innerHTML = kk === 'more' ? moreOutHTML(dx) : kk === 'min' ? replHTML(E.replenish(S, S.settings.minCover, dx), 'O estoque está no mínimo ou acima. Nada urgente.', 'min') : planHTML(dx);
-      return;
+      ui.repSel = ui.repSel || {}; ui.repSel[kk] = 'custom';
+      repRender(kk); return;
+    }
+    if (e.target.dataset && e.target.dataset.rsel) {
+      var rk = e.target.dataset.rsel, rv = e.target.value, rrp = repFor(rk, E.derive(S)), roff = repOff(rk);
+      Object.keys(roff).forEach(function (k) { delete roff[k]; });
+      rrp.items.forEach(function (r) { if (rv === 'none' || (rv.indexOf('s:') === 0 && (r.supplierId || '') !== rv.slice(2))) roff[r.pid] = true; });
+      ui.repSel = ui.repSel || {}; ui.repSel[rk] = rv; repRender(rk); return;
     }
     if (e.target.dataset && e.target.dataset.ltList) {
       var ld = e.target.dataset, ll = E.byId(S.lists, ld.ltList);
