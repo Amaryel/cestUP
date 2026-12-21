@@ -471,6 +471,24 @@
   function riceBroken(state) {
     return (state.products || []).filter(function (p) { return p.group === 'arroz' && !p.inactive; }).length < 2;
   }
+  /* devolve a cada compra, venda, contagem e ajuste o tipo de arroz que ele tinha na cópia anterior; conta quantas linhas de compra mudaram */
+  function riceTypes(st) { return (st && st.products || []).filter(function (p) { return p.group === 'arroz' || /arroz/i.test(p.name); }).map(function (p) { return p.id; }); }
+  function restoreRiceHistory(state, old, rid) {
+    var moved = 0;
+      var oldBy = function (arr, id) { return (arr || []).filter(function (x) { return x.id === id; })[0]; };
+      (state.sales || []).forEach(function (s2) { var o = oldBy(old.sales, s2.id); if (!o || !o.items) return; s2.items = s2.items || {}; rid.forEach(function (id) { if (o.items[id] != null) s2.items[id] = o.items[id]; else delete s2.items[id]; }); });
+      (state.customers || []).forEach(function (c) { var o = oldBy(old.customers, c.id); if (c.brands) rid.forEach(function (id) { delete c.brands[id]; }); if (!o || !o.mods) return; c.mods = c.mods || {}; rid.forEach(function (id) { if (o.mods[id] != null) c.mods[id] = o.mods[id]; else delete c.mods[id]; }); });
+      (state.counts || []).forEach(function (c) { var o = oldBy(old.counts, c.id); if (!o || !o.qty) return; rid.forEach(function (id) { if (o.qty[id] != null) c.qty[id] = o.qty[id]; else delete c.qty[id]; }); });
+      (state.purchases || []).forEach(function (pu) { var o = oldBy(old.purchases, pu.id); if (!o || !o.items || o.items.length !== (pu.items || []).length) return; pu.items.forEach(function (it, i) { if (rid.indexOf(o.items[i].pid) >= 0) if (it.pid !== o.items[i].pid) { it.pid = o.items[i].pid; moved++; } }); });
+      (state.adjustments || []).forEach(function (a) { var o = oldBy(old.adjustments, a.id); if (o && rid.indexOf(o.pid) >= 0) a.pid = o.pid; });
+      (state.quotes || []).forEach(function (q) { var o = oldBy(old.quotes, q.id); if (o && rid.indexOf(o.pid) >= 0) q.pid = o.pid; });
+    return moved;
+  }
+  /* arroz já está separado, mas alguma compra ficou no tipo errado: confere com uma cópia anterior à unificação */
+  function rehomeRice(state, old) {
+    var rid = riceTypes(old); if (rid.length < 2 || riceBroken(state)) return 0;
+    return restoreRiceHistory(state, old, rid);
+  }
   /* recria os dois tipos de arroz. Com a cópia anterior à unificação (old), devolve também o que cada compra, venda e contagem levou de cada tipo */
   function restoreRice(state, old) {
     if (!riceBroken(state)) return { done: false };
@@ -490,13 +508,7 @@
     });
     var rid = oldRice.map(function (p) { return p.id; });
     if (mode === 'backup') {
-      var oldBy = function (arr, id) { return (arr || []).filter(function (x) { return x.id === id; })[0]; };
-      (state.sales || []).forEach(function (s2) { var o = oldBy(old.sales, s2.id); if (!o || !o.items) return; s2.items = s2.items || {}; rid.forEach(function (id) { if (o.items[id] != null) s2.items[id] = o.items[id]; else delete s2.items[id]; }); });
-      (state.customers || []).forEach(function (c) { var o = oldBy(old.customers, c.id); if (c.brands) rid.forEach(function (id) { delete c.brands[id]; }); if (!o || !o.mods) return; c.mods = c.mods || {}; rid.forEach(function (id) { if (o.mods[id] != null) c.mods[id] = o.mods[id]; else delete c.mods[id]; }); });
-      (state.counts || []).forEach(function (c) { var o = oldBy(old.counts, c.id); if (!o || !o.qty) return; rid.forEach(function (id) { if (o.qty[id] != null) c.qty[id] = o.qty[id]; else delete c.qty[id]; }); });
-      (state.purchases || []).forEach(function (pu) { var o = oldBy(old.purchases, pu.id); if (!o || !o.items || o.items.length !== (pu.items || []).length) return; pu.items.forEach(function (it, i) { if (rid.indexOf(o.items[i].pid) >= 0) it.pid = o.items[i].pid; }); });
-      (state.adjustments || []).forEach(function (a) { var o = oldBy(old.adjustments, a.id); if (o && rid.indexOf(o.pid) >= 0) a.pid = o.pid; });
-      (state.quotes || []).forEach(function (q) { var o = oldBy(old.quotes, q.id); if (o && rid.indexOf(o.pid) >= 0) q.pid = o.pid; });
+      restoreRiceHistory(state, old, rid);
     } else {
       (state.customers || []).forEach(function (c) { if (c.brands) ids.forEach(function (id) { delete c.brands[id]; }); });
     }
@@ -1947,7 +1959,7 @@
     derive: derive, statusOf: statusOf, dashboard: dashboard, periodRange: periodRange, variation: variation, monthAdd: monthAdd, unitCost: unitCost, priceHistory: priceHistory, priceBoard: priceBoard, knownPlaces: knownPlaces, normText: normText, defaultItems: defaultItems, basketCost: basketCost, setPayDate: setPayDate, planner: planner, planDefaults: planDefaults, PLAN_TERMS: PLAN_TERMS, setDue: setDue, swapAdvice: swapAdvice, receiptsMetrics: receiptsMetrics,
     replenish: replenish, lastSupplier: lastSupplier,
     recebido: recebido, aberto: aberto, isOpen: isOpen, isOverdue: isOverdue, allParcels: allParcels,
-    customerBalance: customerBalance, riceBroken: riceBroken, restoreRice: restoreRice, lateSummary: lateSummary, receiveForCustomer: receiveForCustomer, depositCash: depositCash, nextPayDay: nextPayDay, rescheduleToPayDay: rescheduleToPayDay, planCashFix: planCashFix, applyCashFix: applyCashFix, tidyOnce: tidyOnce, brandLabel: brandLabel, fixedProduct: fixedProduct, FIXED_GROUPS: FIXED_GROUPS, planReceive: planReceive, receiveOrder: receiveOrder,
+    customerBalance: customerBalance, riceBroken: riceBroken, restoreRice: restoreRice, rehomeRice: rehomeRice, lateSummary: lateSummary, receiveForCustomer: receiveForCustomer, depositCash: depositCash, nextPayDay: nextPayDay, rescheduleToPayDay: rescheduleToPayDay, planCashFix: planCashFix, applyCashFix: applyCashFix, tidyOnce: tidyOnce, brandLabel: brandLabel, fixedProduct: fixedProduct, FIXED_GROUPS: FIXED_GROUPS, planReceive: planReceive, receiveOrder: receiveOrder,
     receiveParcel: receiveParcel, billPaid: billPaid, billOpen: billOpen, billIsOpen: billIsOpen, payBill: payBill, payBillSplit: payBillSplit, undoBill: undoBill, billStatus: billStatus, payablesSummary: payablesSummary, cashflow: cashflow, cashLedger: cashLedger, cashByMethod: cashByMethod, setMethod: setMethod, ownerCapital: ownerCapital, expensesSummary: expensesSummary, EXPENSE_CATS: EXPENSE_CATS, purchaseTotal: purchaseTotal, shoppingPlan: shoppingPlan, paysOf: paysOf, splitPay: splitPay, methodName: methodName, METHODS: METHODS, undoParcel: undoParcel, parcelStatus: parcelStatus, buildParcels: buildParcels,
     isRice: isRice, GROUPS: GROUPS, groupMembers: groupMembers, groupReq: groupReq, groupKeys: groupKeys, groupTotal: groupTotal, groupUnit: groupUnit, detectGroup: detectGroup, setGroupMode: setGroupMode, buildSaleItems: buildSaleItems, diffMods: diffMods, checkSale: checkSale, makeSale: makeSale,
     saleTotal: saleTotal, saleProfit: saleProfit, cash: cash, monthlyFlow: monthlyFlow, nextParcels: nextParcels,

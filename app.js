@@ -2312,7 +2312,7 @@
           var each = r.unitCost == null ? 'sem compra anterior' : fin(r.qty) + ' ' + r.unit + ' × ' + E.money(r.unitCost);
           return '<div class="rrow' + (off[r.pid] ? ' off' : '') + '">' + (kind ? '<input type="checkbox" class="rck" data-roff="' + kind + '" data-pid="' + r.pid + '" aria-label="Comprar ' + esc(r.name) + '"' + (off[r.pid] ? '' : ' checked') + '>' : '') +
             '<div class="rn"><b>' + esc(r.name) + '</b><small>Falta ' + fin(r.falta) + ' ' + r.unit + ' · comprar ' + how + '</small></div>' +
-            '<div class="rp"><b>' + (r.unitCost == null ? '—' : E.money(r.cost)) + '</b><small>' + each + '</small></div></div>';
+            '<div class="rp"><b>' + (r.unitCost == null ? '—' : E.money(r.cost)) + '</b><small>' + each + '</small>' + (r.unitCost == null && /arroz/i.test(r.name) ? '<button type="button" class="btn small ghost" data-act="rice-hist">Conferir compras do arroz</button>' : '') + '</div></div>';
         }).join('') + (kind ? '<div class="rfoot"><button type="button" class="btn small ghost" data-act="copy-sup" data-kind="' + kind + '" data-sup="' + esc(g.supplierId || '') + '">Copiar lista para ' + esc(g.name === 'Sem fornecedor definido' ? 'enviar' : g.name) + '</button></div>' : '') + '</div>';
     }).join('');
     h += '<div class="rtotal"><span>Custo estimado</span><b>' + E.money(kept.total) + '</b></div>';
@@ -2939,8 +2939,27 @@
     toast('Itens organizados' + (bits.length ? ': ' + bits.join(' · ') : '') + '. Para desfazer: Configurações › Padrões.');
   }
   /* arroz tem que ser sempre "branco ou parboilizado": se uma unificação antiga juntou os dois, volta ao normal (usa a cópia de antes da unificação, se este aparelho a tem) */
+  var riceTried = false;
+  /* arroz já separado, mas um dos tipos sem nenhuma compra: busca o tipo certo de cada compra em cópias anteriores à unificação */
+  function riceRehome() {
+    if (riceTried) return; riceTried = true;
+    var mem = E.groupMembers(S, 'arroz'); if (mem.length < 2) return;
+    var used = {}; S.purchases.forEach(function (pu) { pu.items.forEach(function (it) { used[it.pid] = 1; }); });
+    if (mem.every(function (p) { return used[p.id]; })) return;
+    var ss = window.Sync && window.Sync.status(); if (!(ss && ss.signedIn) && !ui.guest) { riceTried = false; return; }
+    var snaps = [];
+    try { snaps.push(JSON.parse(localStorage.getItem(PRE_KEY) || 'null')); } catch (e) { /* ignore */ }
+    try { var cb = JSON.parse(localStorage.getItem('controle-cestas:conflict-backup') || 'null'); snaps.push(cb && cb.data); } catch (e) { /* ignore */ }
+    snaps.push(loadPrev());
+    for (var i = 0; i < snaps.length; i++) {
+      var sn = snaps[i]; if (!sn || !sn.state) continue;
+      var old; try { old = E.migrate({ v: 1, state: sn.state }); } catch (e) { continue; }
+      var moved = E.rehomeRice(S, old);
+      if (moved > 0) { save(); toast('Custos do arroz recuperados: ' + moved + ' ' + plural(moved, 'compra voltou', 'compras voltaram') + ' ao tipo certo.'); render(); return; }
+    }
+  }
   function riceRepair() {
-    if (!E.riceBroken(S)) return;
+    if (!E.riceBroken(S)) return riceRehome();
     var ss = window.Sync && window.Sync.status(); if (!(ss && ss.signedIn) && !ui.guest) return;
     var old = null; try { var sv = localStorage.getItem(PRE_KEY); old = sv ? E.migrate(JSON.parse(sv)) : null; } catch (e) { old = null; }
     if (!old || !old.products || old.products.filter(function (p) { return p.group === 'arroz' || /arroz/i.test(p.name); }).length < 2) return;
@@ -3277,6 +3296,7 @@
       try { localStorage.setItem(PRE_KEY, JSON.stringify({ v: 1, state: S })); } catch (e) { toast('Sem espaço para a cópia de segurança. Nada foi alterado.'); return render(); }
       var rr = E.applyRecompose(S); ui.sale = null; toast(rr.merged + ' ' + plural(rr.merged, 'item unificado', 'itens unificados') + ' · ' + rr.customers + ' ' + plural(rr.customers, 'cliente anotado', 'clientes anotados') + '.'); return commit();
     }
+    if (act === 'rice-hist') { return go('config', 'padroes'); }
     if (act === 'rice-fix') { var rf = E.restoreRice(S, null); if (rf.done) { ui.sale = null; toast('Arroz separado em branco e parboilizado.'); commit(); } return; }
     if (act === 'recompose-undo') {
       var sv = null; try { sv = localStorage.getItem(PRE_KEY); } catch (e) { /* ignore */ }

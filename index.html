@@ -1670,6 +1670,24 @@ button.cf-row.link .chev { color: var(--muted); font-style: normal; font-size: 1
   function riceBroken(state) {
     return (state.products || []).filter(function (p) { return p.group === 'arroz' && !p.inactive; }).length < 2;
   }
+  /* devolve a cada compra, venda, contagem e ajuste o tipo de arroz que ele tinha na cópia anterior; conta quantas linhas de compra mudaram */
+  function riceTypes(st) { return (st && st.products || []).filter(function (p) { return p.group === 'arroz' || /arroz/i.test(p.name); }).map(function (p) { return p.id; }); }
+  function restoreRiceHistory(state, old, rid) {
+    var moved = 0;
+      var oldBy = function (arr, id) { return (arr || []).filter(function (x) { return x.id === id; })[0]; };
+      (state.sales || []).forEach(function (s2) { var o = oldBy(old.sales, s2.id); if (!o || !o.items) return; s2.items = s2.items || {}; rid.forEach(function (id) { if (o.items[id] != null) s2.items[id] = o.items[id]; else delete s2.items[id]; }); });
+      (state.customers || []).forEach(function (c) { var o = oldBy(old.customers, c.id); if (c.brands) rid.forEach(function (id) { delete c.brands[id]; }); if (!o || !o.mods) return; c.mods = c.mods || {}; rid.forEach(function (id) { if (o.mods[id] != null) c.mods[id] = o.mods[id]; else delete c.mods[id]; }); });
+      (state.counts || []).forEach(function (c) { var o = oldBy(old.counts, c.id); if (!o || !o.qty) return; rid.forEach(function (id) { if (o.qty[id] != null) c.qty[id] = o.qty[id]; else delete c.qty[id]; }); });
+      (state.purchases || []).forEach(function (pu) { var o = oldBy(old.purchases, pu.id); if (!o || !o.items || o.items.length !== (pu.items || []).length) return; pu.items.forEach(function (it, i) { if (rid.indexOf(o.items[i].pid) >= 0) if (it.pid !== o.items[i].pid) { it.pid = o.items[i].pid; moved++; } }); });
+      (state.adjustments || []).forEach(function (a) { var o = oldBy(old.adjustments, a.id); if (o && rid.indexOf(o.pid) >= 0) a.pid = o.pid; });
+      (state.quotes || []).forEach(function (q) { var o = oldBy(old.quotes, q.id); if (o && rid.indexOf(o.pid) >= 0) q.pid = o.pid; });
+    return moved;
+  }
+  /* arroz já está separado, mas alguma compra ficou no tipo errado: confere com uma cópia anterior à unificação */
+  function rehomeRice(state, old) {
+    var rid = riceTypes(old); if (rid.length < 2 || riceBroken(state)) return 0;
+    return restoreRiceHistory(state, old, rid);
+  }
   /* recria os dois tipos de arroz. Com a cópia anterior à unificação (old), devolve também o que cada compra, venda e contagem levou de cada tipo */
   function restoreRice(state, old) {
     if (!riceBroken(state)) return { done: false };
@@ -1689,13 +1707,7 @@ button.cf-row.link .chev { color: var(--muted); font-style: normal; font-size: 1
     });
     var rid = oldRice.map(function (p) { return p.id; });
     if (mode === 'backup') {
-      var oldBy = function (arr, id) { return (arr || []).filter(function (x) { return x.id === id; })[0]; };
-      (state.sales || []).forEach(function (s2) { var o = oldBy(old.sales, s2.id); if (!o || !o.items) return; s2.items = s2.items || {}; rid.forEach(function (id) { if (o.items[id] != null) s2.items[id] = o.items[id]; else delete s2.items[id]; }); });
-      (state.customers || []).forEach(function (c) { var o = oldBy(old.customers, c.id); if (c.brands) rid.forEach(function (id) { delete c.brands[id]; }); if (!o || !o.mods) return; c.mods = c.mods || {}; rid.forEach(function (id) { if (o.mods[id] != null) c.mods[id] = o.mods[id]; else delete c.mods[id]; }); });
-      (state.counts || []).forEach(function (c) { var o = oldBy(old.counts, c.id); if (!o || !o.qty) return; rid.forEach(function (id) { if (o.qty[id] != null) c.qty[id] = o.qty[id]; else delete c.qty[id]; }); });
-      (state.purchases || []).forEach(function (pu) { var o = oldBy(old.purchases, pu.id); if (!o || !o.items || o.items.length !== (pu.items || []).length) return; pu.items.forEach(function (it, i) { if (rid.indexOf(o.items[i].pid) >= 0) it.pid = o.items[i].pid; }); });
-      (state.adjustments || []).forEach(function (a) { var o = oldBy(old.adjustments, a.id); if (o && rid.indexOf(o.pid) >= 0) a.pid = o.pid; });
-      (state.quotes || []).forEach(function (q) { var o = oldBy(old.quotes, q.id); if (o && rid.indexOf(o.pid) >= 0) q.pid = o.pid; });
+      restoreRiceHistory(state, old, rid);
     } else {
       (state.customers || []).forEach(function (c) { if (c.brands) ids.forEach(function (id) { delete c.brands[id]; }); });
     }
@@ -3146,7 +3158,7 @@ button.cf-row.link .chev { color: var(--muted); font-style: normal; font-size: 1
     derive: derive, statusOf: statusOf, dashboard: dashboard, periodRange: periodRange, variation: variation, monthAdd: monthAdd, unitCost: unitCost, priceHistory: priceHistory, priceBoard: priceBoard, knownPlaces: knownPlaces, normText: normText, defaultItems: defaultItems, basketCost: basketCost, setPayDate: setPayDate, planner: planner, planDefaults: planDefaults, PLAN_TERMS: PLAN_TERMS, setDue: setDue, swapAdvice: swapAdvice, receiptsMetrics: receiptsMetrics,
     replenish: replenish, lastSupplier: lastSupplier,
     recebido: recebido, aberto: aberto, isOpen: isOpen, isOverdue: isOverdue, allParcels: allParcels,
-    customerBalance: customerBalance, riceBroken: riceBroken, restoreRice: restoreRice, lateSummary: lateSummary, receiveForCustomer: receiveForCustomer, depositCash: depositCash, nextPayDay: nextPayDay, rescheduleToPayDay: rescheduleToPayDay, planCashFix: planCashFix, applyCashFix: applyCashFix, tidyOnce: tidyOnce, brandLabel: brandLabel, fixedProduct: fixedProduct, FIXED_GROUPS: FIXED_GROUPS, planReceive: planReceive, receiveOrder: receiveOrder,
+    customerBalance: customerBalance, riceBroken: riceBroken, restoreRice: restoreRice, rehomeRice: rehomeRice, lateSummary: lateSummary, receiveForCustomer: receiveForCustomer, depositCash: depositCash, nextPayDay: nextPayDay, rescheduleToPayDay: rescheduleToPayDay, planCashFix: planCashFix, applyCashFix: applyCashFix, tidyOnce: tidyOnce, brandLabel: brandLabel, fixedProduct: fixedProduct, FIXED_GROUPS: FIXED_GROUPS, planReceive: planReceive, receiveOrder: receiveOrder,
     receiveParcel: receiveParcel, billPaid: billPaid, billOpen: billOpen, billIsOpen: billIsOpen, payBill: payBill, payBillSplit: payBillSplit, undoBill: undoBill, billStatus: billStatus, payablesSummary: payablesSummary, cashflow: cashflow, cashLedger: cashLedger, cashByMethod: cashByMethod, setMethod: setMethod, ownerCapital: ownerCapital, expensesSummary: expensesSummary, EXPENSE_CATS: EXPENSE_CATS, purchaseTotal: purchaseTotal, shoppingPlan: shoppingPlan, paysOf: paysOf, splitPay: splitPay, methodName: methodName, METHODS: METHODS, undoParcel: undoParcel, parcelStatus: parcelStatus, buildParcels: buildParcels,
     isRice: isRice, GROUPS: GROUPS, groupMembers: groupMembers, groupReq: groupReq, groupKeys: groupKeys, groupTotal: groupTotal, groupUnit: groupUnit, detectGroup: detectGroup, setGroupMode: setGroupMode, buildSaleItems: buildSaleItems, diffMods: diffMods, checkSale: checkSale, makeSale: makeSale,
     saleTotal: saleTotal, saleProfit: saleProfit, cash: cash, monthlyFlow: monthlyFlow, nextParcels: nextParcels,
@@ -5788,7 +5800,7 @@ button.cf-row.link .chev { color: var(--muted); font-style: normal; font-size: 1
           var each = r.unitCost == null ? 'sem compra anterior' : fin(r.qty) + ' ' + r.unit + ' × ' + E.money(r.unitCost);
           return '<div class="rrow' + (off[r.pid] ? ' off' : '') + '">' + (kind ? '<input type="checkbox" class="rck" data-roff="' + kind + '" data-pid="' + r.pid + '" aria-label="Comprar ' + esc(r.name) + '"' + (off[r.pid] ? '' : ' checked') + '>' : '') +
             '<div class="rn"><b>' + esc(r.name) + '</b><small>Falta ' + fin(r.falta) + ' ' + r.unit + ' · comprar ' + how + '</small></div>' +
-            '<div class="rp"><b>' + (r.unitCost == null ? '—' : E.money(r.cost)) + '</b><small>' + each + '</small></div></div>';
+            '<div class="rp"><b>' + (r.unitCost == null ? '—' : E.money(r.cost)) + '</b><small>' + each + '</small>' + (r.unitCost == null && /arroz/i.test(r.name) ? '<button type="button" class="btn small ghost" data-act="rice-hist">Conferir compras do arroz</button>' : '') + '</div></div>';
         }).join('') + (kind ? '<div class="rfoot"><button type="button" class="btn small ghost" data-act="copy-sup" data-kind="' + kind + '" data-sup="' + esc(g.supplierId || '') + '">Copiar lista para ' + esc(g.name === 'Sem fornecedor definido' ? 'enviar' : g.name) + '</button></div>' : '') + '</div>';
     }).join('');
     h += '<div class="rtotal"><span>Custo estimado</span><b>' + E.money(kept.total) + '</b></div>';
@@ -6415,8 +6427,27 @@ button.cf-row.link .chev { color: var(--muted); font-style: normal; font-size: 1
     toast('Itens organizados' + (bits.length ? ': ' + bits.join(' · ') : '') + '. Para desfazer: Configurações › Padrões.');
   }
   /* arroz tem que ser sempre "branco ou parboilizado": se uma unificação antiga juntou os dois, volta ao normal (usa a cópia de antes da unificação, se este aparelho a tem) */
+  var riceTried = false;
+  /* arroz já separado, mas um dos tipos sem nenhuma compra: busca o tipo certo de cada compra em cópias anteriores à unificação */
+  function riceRehome() {
+    if (riceTried) return; riceTried = true;
+    var mem = E.groupMembers(S, 'arroz'); if (mem.length < 2) return;
+    var used = {}; S.purchases.forEach(function (pu) { pu.items.forEach(function (it) { used[it.pid] = 1; }); });
+    if (mem.every(function (p) { return used[p.id]; })) return;
+    var ss = window.Sync && window.Sync.status(); if (!(ss && ss.signedIn) && !ui.guest) { riceTried = false; return; }
+    var snaps = [];
+    try { snaps.push(JSON.parse(localStorage.getItem(PRE_KEY) || 'null')); } catch (e) { /* ignore */ }
+    try { var cb = JSON.parse(localStorage.getItem('controle-cestas:conflict-backup') || 'null'); snaps.push(cb && cb.data); } catch (e) { /* ignore */ }
+    snaps.push(loadPrev());
+    for (var i = 0; i < snaps.length; i++) {
+      var sn = snaps[i]; if (!sn || !sn.state) continue;
+      var old; try { old = E.migrate({ v: 1, state: sn.state }); } catch (e) { continue; }
+      var moved = E.rehomeRice(S, old);
+      if (moved > 0) { save(); toast('Custos do arroz recuperados: ' + moved + ' ' + plural(moved, 'compra voltou', 'compras voltaram') + ' ao tipo certo.'); render(); return; }
+    }
+  }
   function riceRepair() {
-    if (!E.riceBroken(S)) return;
+    if (!E.riceBroken(S)) return riceRehome();
     var ss = window.Sync && window.Sync.status(); if (!(ss && ss.signedIn) && !ui.guest) return;
     var old = null; try { var sv = localStorage.getItem(PRE_KEY); old = sv ? E.migrate(JSON.parse(sv)) : null; } catch (e) { old = null; }
     if (!old || !old.products || old.products.filter(function (p) { return p.group === 'arroz' || /arroz/i.test(p.name); }).length < 2) return;
@@ -6753,6 +6784,7 @@ button.cf-row.link .chev { color: var(--muted); font-style: normal; font-size: 1
       try { localStorage.setItem(PRE_KEY, JSON.stringify({ v: 1, state: S })); } catch (e) { toast('Sem espaço para a cópia de segurança. Nada foi alterado.'); return render(); }
       var rr = E.applyRecompose(S); ui.sale = null; toast(rr.merged + ' ' + plural(rr.merged, 'item unificado', 'itens unificados') + ' · ' + rr.customers + ' ' + plural(rr.customers, 'cliente anotado', 'clientes anotados') + '.'); return commit();
     }
+    if (act === 'rice-hist') { return go('config', 'padroes'); }
     if (act === 'rice-fix') { var rf = E.restoreRice(S, null); if (rf.done) { ui.sale = null; toast('Arroz separado em branco e parboilizado.'); commit(); } return; }
     if (act === 'recompose-undo') {
       var sv = null; try { sv = localStorage.getItem(PRE_KEY); } catch (e) { /* ignore */ }
@@ -7049,7 +7081,7 @@ button.cf-row.link .chev { color: var(--muted); font-style: normal; font-size: 1
 })();
 
 </script>
-<script>window.__BUILD_ID__ = '25a5d3e631';</script>
+<script>window.__BUILD_ID__ = 'd583c37b72';</script>
 <script>
 if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {
   window.addEventListener('load', function () { navigator.serviceWorker.register('./sw.js').catch(function () {}); });
