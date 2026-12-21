@@ -2756,7 +2756,7 @@
     var cv = ui.cfgv || 'empresa', h = subSegHTML('config', 'Configurações', 'cfg-view');
     if (cv === 'conta') h += '<section class="card" id="syncCard">' + syncInnerHTML() + '</section>';
     else if (cv === 'empresa') h += empresaHTML();
-    else if (cv === 'padroes') h += riceFixHTML() + '<section class="card"><h2>Padrões do negócio</h2><p class="sub"><small>Valores usados como ponto de partida nas vendas, no estoque e nos custos. Dá para mudar em cada venda ou compra.</small></p><form id="setForm" novalidate><h3 style="margin-bottom:8px">Vendas</h3>' +
+    else if (cv === 'padroes') h += riceFixHTML() + riceHistHTML() + '<section class="card"><h2>Padrões do negócio</h2><p class="sub"><small>Valores usados como ponto de partida nas vendas, no estoque e nos custos. Dá para mudar em cada venda ou compra.</small></p><form id="setForm" novalidate><h3 style="margin-bottom:8px">Vendas</h3>' +
       '<div class="row"><div class="field"><label for="st-price">Preço da cesta (R$)</label><input id="st-price" type="text" inputmode="decimal" value="' + fin(st.price) + '"></div>' +
       '<div class="field"><label for="st-term">Prazo padrão</label><select id="st-term">' + [['30-60', '30 e 60 dias'], ['avista', 'À vista'], ['30', '30 dias'], ['fiado', 'Fiado']].map(function (o) { return '<option value="' + o[0] + '"' + (st.term === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select></div></div>' +
       '<h3 style="margin:14px 0 8px">Estoque</h3><div class="row three"><div class="field"><label for="st-target">Meta de estoque (cestas)</label><input id="st-target" type="text" inputmode="decimal" value="' + fin(st.target) + '"></div>' +
@@ -2951,6 +2951,22 @@
     if (!E.riceBroken(S)) return '';
     return '<section class="card"><h2>Arroz</h2><p class="sub"><small>O arroz está como um item só. Ele deve ser sempre <b>branco ou parboilizado</b>. Ao corrigir, os dois tipos voltam; o estoque que já está lançado fica no tipo atual, e você acerta com uma contagem em Estoque.</small></p>' +
       '<div class="actions"><button type="button" class="btn" data-act="rice-fix">Voltar a separar branco e parboilizado</button></div></section>';
+  }
+  /* compras de arroz: confere/ajusta se cada compra foi de branco ou de parboilizado (os custos da reposição vêm daqui) */
+  function riceHistHTML() {
+    var mem = E.groupMembers(S, 'arroz'); if (mem.length < 2) return '';
+    var ids = {}; mem.forEach(function (p) { ids[p.id] = 1; });
+    var rows = [];
+    S.purchases.slice().sort(function (x, y) { return x.date < y.date ? 1 : x.date > y.date ? -1 : 0; }).forEach(function (pu) {
+      pu.items.forEach(function (it, i) {
+        if (!ids[it.pid]) return;
+        rows.push('<div class="rv-row"><span><b>' + E.fdate(pu.date) + '</b><small> ' + esc(supName(pu.supplierId) || 'Sem fornecedor') + ' · ' + fin(it.qty) + ' kg · ' + (it.qty > 0 ? E.money(it.total / it.qty) + '/kg' : '') + '</small></span>' +
+          '<select aria-label="Tipo do arroz desta compra" data-ricepu="' + pu.id + '|' + i + '">' + mem.map(function (p) { return '<option value="' + p.id + '"' + (p.id === it.pid ? ' selected' : '') + '>' + esc(p.name) + '</option>'; }).join('') + '</select></div>');
+      });
+    });
+    if (!rows.length) return '';
+    var cost = mem.map(function (p) { var c = E.unitCost(S, p.id); return esc(p.name) + ': ' + (c == null ? 'sem custo' : E.money(c) + '/kg'); }).join(' · ');
+    return '<section class="card"><h2>Compras de arroz</h2><p class="sub"><small>Confira se cada compra foi de arroz branco ou parboilizado. O custo da reposição vem daqui. Custo atual — ' + cost + '.</small></p><div class="rv">' + rows.join('') + '</div></section>';
   }
   function render() {
     tidyOnce();
@@ -3495,6 +3511,7 @@
       if (t.value === 'split') { var sk = t.dataset.grp, sps = splitOf(sk), mm = E.groupMembers(S, sk); if (!splitSum(sk)) sps[mm[0].id] = String(Math.max(1, Math.round(saleQty()))); applySplit(sk); } else E.setGroupMode(S, t.dataset.grp, t.value, ui.sale.items);
       return refreshSaleItems(); }
     if (t.dataset.split) return splitInput(t);
+    if (t.dataset.ricepu) { var rp = t.dataset.ricepu.split('|'), rpu = E.byId(S.purchases, rp[0]); if (rpu && rpu.items[+rp[1]]) { rpu.items[+rp[1]].pid = t.value; toast('Compra atualizada.'); commit(); } return; }
     if (!t.dataset.bind) return;
     var path = t.dataset.bind;
     setPath(path, t.type === 'checkbox' ? t.checked : t.value);
