@@ -269,6 +269,34 @@
       });
     });
   }
+  /* histórico guardado pelo banco (supabase/controle-cestas-historico.sql) */
+  var HIST = '/rest/v1/controle_cestas_history';
+  function versions() {
+    if (!session) return Promise.reject(new Error('sem sessão'));
+    return token().then(function (tk) {
+      return req('GET', HIST + '?select=id,rev,device,customers,sales,purchases,saved_at,source_at&order=id.desc&limit=30', { token: tk });
+    }).then(function (r) {
+      if (r.status === 404 || (r.json && r.json.code === 'PGRST205')) return { missing: true, list: [] };
+      if (!r.ok) throw httpErr(r);
+      return { missing: false, list: r.json || [] };
+    });
+  }
+  /* a versão escolhida volta a ser a da nuvem (e deste aparelho); o que havia fica guardado como cópia */
+  function restoreVersion(id) {
+    if (!session) return Promise.reject(new Error('sem sessão'));
+    return token().then(function (tk) {
+      return req('GET', HIST + '?select=state&id=eq.' + encodeURIComponent(id), { token: tk }).then(function (h) {
+        if (!h.ok || !h.json || !h.json[0] || !validEnvelope(h.json[0].state)) throw new Error('Não foi possível ler essa versão.');
+        return req('GET', TABLE + '?select=rev&user_id=eq.' + encodeURIComponent(session.user.id), { token: tk }).then(function (c) {
+          if (!c.ok) throw httpErr(c);
+          lsSet(K_BKP, { when: new Date().toISOString(), from: 'este aparelho', data: envelope(clone(cfg.getState())) });
+          cfg.applyRemote(h.json[0].state.state, true);
+          meta.rev = c.json && c.json[0] ? c.json[0].rev : 0; meta.dirty = true; meta.seq++; saveMeta();
+          setStatus('pending'); return sync();
+        });
+      });
+    });
+  }
   function resolve(choice) {
     if (!conflictRow) return Promise.resolve();
     var row = conflictRow; conflictRow = null;
@@ -305,7 +333,7 @@
   }
 
   root.Sync = {
-    init: init, login: login, signup: signup, logout: logout, changed: changed, syncNow: function () { retryN = 0; return sync(); }, resolve: resolve, inspect: inspect, force: force,
+    init: init, login: login, signup: signup, logout: logout, changed: changed, syncNow: function () { retryN = 0; return sync(); }, resolve: resolve, inspect: inspect, force: force, versions: versions, restoreVersion: restoreVersion,
     status: function () {
       return {
         code: st.code, msg: st.msg, email: session && session.user ? session.user.email : '', signedIn: !!session,

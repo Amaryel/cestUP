@@ -103,6 +103,18 @@
     return h + '<div class="msg bad" role="status">Este aparelho e a nuvem estão diferentes. Escolha qual vale (a outra fica guardada como cópia neste aparelho).</div>' +
       '<div class="actions"><button type="button" class="btn small" data-act="cloud-force" data-v="local" data-label="Enviar este aparelho para a nuvem">Enviar este aparelho para a nuvem</button><button type="button" class="btn small ghost" data-act="cloud-force" data-v="cloud" data-label="Trazer a nuvem para este aparelho">Trazer a nuvem para este aparelho</button></div>' + btn;
   }
+  function versionsHTML() {
+    var v = ui.vers;
+    if (!v) return '<div class="actions"><button type="button" class="btn small ghost" data-act="vers-open">Versões na nuvem</button></div>';
+    if (v === 'loading') return '<p class="sub">Buscando versões…</p>';
+    if (v.error) return '<div class="msg bad" role="alert">' + esc(v.error) + '</div><div class="actions"><button type="button" class="btn small ghost" data-act="vers-open">Tentar de novo</button></div>';
+    if (v.missing) return '<div class="msg bad" role="status">O histórico de versões ainda não está ativo no banco. Rode o arquivo <b>supabase/controle-cestas-historico.sql</b> no SQL Editor do Supabase (uma vez).</div>';
+    if (!v.list.length) return '<p class="sub">Ainda não há versões antigas guardadas.</p>';
+    return '<h3 style="margin:12px 0 6px">Versões na nuvem</h3><div class="cf-list">' + v.list.map(function (x) {
+      return '<div class="cf-row"><span><b>' + esc(new Date(x.saved_at).toLocaleString('pt-BR')) + '</b><br><small>' + x.customers + ' ' + plural(x.customers, 'cliente', 'clientes') + ' · ' + x.sales + ' ' + plural(x.sales, 'venda', 'vendas') + ' · ' + x.purchases + ' ' + plural(x.purchases, 'compra', 'compras') + '</small></span>' +
+        '<button type="button" class="btn small ghost" data-act="vers-restore" data-id="' + x.id + '" data-label="Restaurar esta versão">Restaurar</button></div>';
+    }).join('') + '</div><p class="sub"><small>Restaurar troca a nuvem e este aparelho por essa versão. O que havia fica guardado como cópia.</small></p>';
+  }
   function syncInnerHTML() {
     var s = window.Sync.status(), h = '<h2>Conta e nuvem</h2>';
     if (!s.signedIn) {
@@ -123,7 +135,7 @@
         '<div class="actions"><button class="btn" data-act="sync-cloud">Usar a versão da nuvem</button><button class="btn ghost" data-act="sync-local">Manter a deste aparelho</button></div>' +
         '<p class="sub" style="margin-top:8px"><small>A versão que não for escolhida fica guardada como cópia neste aparelho.</small></p>';
     } else {
-      h += cloudCheckHTML();
+      h += cloudCheckHTML() + versionsHTML();
       h += '<div class="actions"><button class="btn small" data-act="sync-now"' + (s.code === 'syncing' ? ' disabled' : '') + '>Sincronizar agora</button><button class="btn small ghost" data-act="sync-logout">Sair da conta</button></div>';
     }
     return h;
@@ -169,7 +181,7 @@
       '<div class="field"><label for="g-pass">Senha' + (signup ? ' (mínimo 8 caracteres)' : '') + '</label><div class="passwrap"><input id="g-pass" name="password" type="password" autocomplete="' + (signup ? 'new-password' : 'current-password') + '"><button type="button" class="link-btn" data-act="toggle-pass" aria-pressed="false">Mostrar</button></div></div>' +
       (signup ? '<div class="field"><label for="g-pass2">Repita a senha</label><input id="g-pass2" name="password2" type="password" autocomplete="new-password"></div>' : '') +
       '<button class="btn wide" type="submit">' + (signup ? 'Criar conta' : 'Entrar') + '</button>' +
-      (signup ? '' : '<p class="sub" style="margin-top:10px"><small>Você continua conectado neste aparelho até tocar em Sair. Para não digitar a senha de novo, aceite quando o navegador oferecer salvar.</small></p>') + '</form>' +
+      (signup ? '' : '<p class="sub" style="margin-top:10px"><small>Seus dados ficam guardados na nuvem: ao entrar em um aparelho novo, eles voltam sozinhos. Você continua conectado neste aparelho até tocar em Sair. Para não digitar a senha de novo, aceite quando o navegador oferecer salvar.</small></p>') + '</form>' +
       (offline ? '<p class="sub" style="margin-top:14px"><small>Sem internet e sem login neste aparelho?</small></p><button class="btn small ghost wide" type="button" data-act="guest">Abrir só com os dados deste aparelho</button>' : '') +
       '</div>';
   }
@@ -3168,6 +3180,11 @@
       if (!tg && an === 'a-retiradas') tg = document.getElementById('a-retirar');
       if (tg) { if (tg.tagName === 'DETAILS') tg.open = true; tg.scrollIntoView({ block: 'start' }); tg.classList.remove('flash'); void tg.offsetWidth; tg.classList.add('flash'); }
       return;
+    }
+    if (act === 'vers-open') { ui.vers = 'loading'; refreshSyncUI(); window.Sync.versions().then(function (r) { ui.vers = r; }, function (e) { ui.vers = { error: e.message || 'Não foi possível buscar as versões.' }; }).then(function () { refreshSyncUI(); }); return; }
+    if (act === 'vers-restore') {
+      if (b.dataset.armed !== '1') { b.dataset.armed = '1'; b.textContent = 'Toque de novo para confirmar'; setTimeout(function () { if (b.isConnected) { b.dataset.armed = ''; b.textContent = 'Restaurar'; } }, 5000); return; }
+      toast('Restaurando…'); window.Sync.restoreVersion(b.dataset.id).then(function () { ui.vers = null; toast('Versão restaurada.'); render(); }, function (e) { toast(e.message || 'Não foi possível restaurar.'); }); return;
     }
     if (act === 'cloud-check') {
       ui.cloudChk = 'loading'; refreshSyncUI(); render();
