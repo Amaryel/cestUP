@@ -2756,7 +2756,7 @@
     var cv = ui.cfgv || 'empresa', h = subSegHTML('config', 'Configurações', 'cfg-view');
     if (cv === 'conta') h += '<section class="card" id="syncCard">' + syncInnerHTML() + '</section>';
     else if (cv === 'empresa') h += empresaHTML();
-    else if (cv === 'padroes') h += '<section class="card"><h2>Padrões do negócio</h2><p class="sub"><small>Valores usados como ponto de partida nas vendas, no estoque e nos custos. Dá para mudar em cada venda ou compra.</small></p><form id="setForm" novalidate><h3 style="margin-bottom:8px">Vendas</h3>' +
+    else if (cv === 'padroes') h += riceFixHTML() + '<section class="card"><h2>Padrões do negócio</h2><p class="sub"><small>Valores usados como ponto de partida nas vendas, no estoque e nos custos. Dá para mudar em cada venda ou compra.</small></p><form id="setForm" novalidate><h3 style="margin-bottom:8px">Vendas</h3>' +
       '<div class="row"><div class="field"><label for="st-price">Preço da cesta (R$)</label><input id="st-price" type="text" inputmode="decimal" value="' + fin(st.price) + '"></div>' +
       '<div class="field"><label for="st-term">Prazo padrão</label><select id="st-term">' + [['30-60', '30 e 60 dias'], ['avista', 'À vista'], ['30', '30 dias'], ['fiado', 'Fiado']].map(function (o) { return '<option value="' + o[0] + '"' + (st.term === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select></div></div>' +
       '<h3 style="margin:14px 0 8px">Estoque</h3><div class="row three"><div class="field"><label for="st-target">Meta de estoque (cestas)</label><input id="st-target" type="text" inputmode="decimal" value="' + fin(st.target) + '"></div>' +
@@ -2938,8 +2938,23 @@
     var bits = []; if (r.retired) bits.push(r.retired + ' ' + plural(r.retired, 'item inativado', 'itens inativados')); if (r.merged) bits.push(r.merged + ' ' + plural(r.merged, 'item unificado', 'itens unificados'));
     toast('Itens organizados' + (bits.length ? ': ' + bits.join(' · ') : '') + '. Para desfazer: Configurações › Padrões.');
   }
+  /* arroz tem que ser sempre "branco ou parboilizado": se uma unificação antiga juntou os dois, volta ao normal (usa a cópia de antes da unificação, se este aparelho a tem) */
+  function riceRepair() {
+    if (!E.riceBroken(S)) return;
+    var ss = window.Sync && window.Sync.status(); if (!(ss && ss.signedIn) && !ui.guest) return;
+    var old = null; try { var sv = localStorage.getItem(PRE_KEY); old = sv ? E.migrate(JSON.parse(sv)) : null; } catch (e) { old = null; }
+    if (!old || !old.products || old.products.filter(function (p) { return p.group === 'arroz' || /arroz/i.test(p.name); }).length < 2) return;
+    var r = E.restoreRice(S, old); if (!r.done) return;
+    ui.sale = null; save(); toast('Arroz voltou a ter os dois tipos: branco e parboilizado.');
+  }
+  function riceFixHTML() {
+    if (!E.riceBroken(S)) return '';
+    return '<section class="card"><h2>Arroz</h2><p class="sub"><small>O arroz está como um item só. Ele deve ser sempre <b>branco ou parboilizado</b>. Ao corrigir, os dois tipos voltam; o estoque que já está lançado fica no tipo atual, e você acerta com uma contagem em Estoque.</small></p>' +
+      '<div class="actions"><button type="button" class="btn" data-act="rice-fix">Voltar a separar branco e parboilizado</button></div></section>';
+  }
   function render() {
     tidyOnce();
+    riceRepair();
     syncPayNav();
     var d = E.derive(S), h;
     document.body.dataset.tab = ui.tab;
@@ -3246,6 +3261,7 @@
       try { localStorage.setItem(PRE_KEY, JSON.stringify({ v: 1, state: S })); } catch (e) { toast('Sem espaço para a cópia de segurança. Nada foi alterado.'); return render(); }
       var rr = E.applyRecompose(S); ui.sale = null; toast(rr.merged + ' ' + plural(rr.merged, 'item unificado', 'itens unificados') + ' · ' + rr.customers + ' ' + plural(rr.customers, 'cliente anotado', 'clientes anotados') + '.'); return commit();
     }
+    if (act === 'rice-fix') { var rf = E.restoreRice(S, null); if (rf.done) { ui.sale = null; toast('Arroz separado em branco e parboilizado.'); commit(); } return; }
     if (act === 'recompose-undo') {
       var sv = null; try { sv = localStorage.getItem(PRE_KEY); } catch (e) { /* ignore */ }
       if (!sv) return; S = E.migrate(JSON.parse(sv)); try { localStorage.removeItem(PRE_KEY); } catch (e) { /* ignore */ } ui.sale = null; toast('Unificação desfeita.'); return commit();

@@ -709,27 +709,27 @@ eq('migração idempotente', JSON.stringify(E.migrate(JSON.parse(JSON.stringify(
   const ok = (l, c) => eq(l, !!c, true);
   const p = { id: 'px', amount: 170, due: '2026-12-20', paid: false, received: 0, pays: [] };
   const got = E.receiveParcel(p, '2026-12-03', [{ method: 'pix', amount: 50 }], 50);
-  ok('parcial: recebe 50 de 170', got === 50 && E.recebido(p) === 50 && E.aberto(p) === 120 && E.isOpen(p) && !p.paid);
-  ok('parcial: guarda data e forma', p.pays.length === 1 && p.pays[0].method === 'pix' && p.pays[0].date === '2026-12-03');
+  eq2('parcial: recebe 50 de 170', got === 50 && E.recebido(p) === 50 && E.aberto(p) === 120 && E.isOpen(p) && !p.paid);
+  eq2('parcial: guarda data e forma', p.pays.length === 1 && p.pays[0].method === 'pix' && p.pays[0].date === '2026-12-03');
   E.receiveParcel(p, '2026-12-10', null, 200);
-  ok('parcial: valor acima do aberto fica limitado e quita', E.aberto(p) === 0 && p.paid && p.received === 170 && p.pays.length === 2 && p.pays[1].amount === 120);
-  ok('parcial: sem valor em aberto não faz nada', E.receiveParcel(p, '2026-12-11', null, 10) === 0 && p.pays.length === 2);
+  eq2('parcial: valor acima do aberto fica limitado e quita', E.aberto(p) === 0 && p.paid && p.received === 170 && p.pays.length === 2 && p.pays[1].amount === 120);
+  eq2('parcial: sem valor em aberto não faz nada', E.receiveParcel(p, '2026-12-11', null, 10) === 0 && p.pays.length === 2);
   const q = { id: 'py', amount: 100, due: '2026-12-20', paid: false, received: 0, pays: [] };
   E.receiveParcel(q, '2026-12-03');
-  ok('receber sem valor continua quitando tudo', E.aberto(q) === 0 && q.paid);
+  eq2('receber sem valor continua quitando tudo', E.aberto(q) === 0 && q.paid);
 }
 }
 
 { // unificar marcas: um produto por item, marca preferida vai na observação do cliente
-  const w = E.migrate(JSON.parse(JSON.stringify(E.newState()))); w.sales = []; w.customers = [{ id: 'cA', name: 'Ana', phone: '', address: '', note: 'Entrega à tarde', mods: {} }, { id: 'cB', name: 'Beto', phone: '', address: '', note: '', mods: {} }, { id: 'cC', name: 'Caio', phone: '', address: '', note: '', mods: {} }];
+  const w = E.migrate(JSON.parse(JSON.stringify(E.newState()))); w.sales = []; w.products.push({ id: 'p_cf1', name: 'Café Pilão', cat: 'Alimentos', unit: 'un', perBasket: 1, group: 'cafe' }, { id: 'p_cf2', name: 'Café Santa Clara', cat: 'Alimentos', unit: 'un', perBasket: 0, group: 'cafe' }); w.customers = [{ id: 'cA', name: 'Ana', phone: '', address: '', note: 'Entrega à tarde', mods: {} }, { id: 'cB', name: 'Beto', phone: '', address: '', note: '', mods: {} }, { id: 'cC', name: 'Caio', phone: '', address: '', note: '', mods: {} }];
   const mk = (id, cid, date, items) => ({ id, date, customerId: cid, qty: 1, price: 340, items, parcels: [] });
-  w.sales.push(mk('v1', 'cA', '2026-11-01', { p_arroz_br: 12 }), mk('v2', 'cA', '2026-11-10', { p_arroz_pb: 12 }), mk('v3', 'cB', '2026-11-05', { p_arroz_br: 12 }));
-  const stockBefore = E.derive(w).stock, tot0 = E.round2((stockBefore.p_arroz_pb || 0) + (stockBefore.p_arroz_br || 0));
-  const pl = E.recomposePlan(w); eq('detecta o arroz com duas marcas', [pl.sets.length >= 1, pl.sets[0].name, pl.sets[0].products.length, pl.customers], [true, 'Arroz', 2, 2]);
+  w.sales.push(mk('v1', 'cA', '2026-11-01', { p_cf1: 1 }), mk('v2', 'cA', '2026-11-10', { p_cf2: 1 }), mk('v3', 'cB', '2026-11-05', { p_cf1: 1 }));
+  const stockBefore = E.derive(w).stock, tot0 = E.round2((stockBefore.p_cf1 || 0) + (stockBefore.p_cf2 || 0));
+  const pl = E.recomposePlan(w); eq('detecta o café com duas marcas', [pl.sets.length >= 1, (pl.sets.filter(x=>x.group==='cafe')[0]||{}).name, pl.sets[0].products.length, pl.customers], [true, 'Café', 3, 2]);
   const res = E.applyRecompose(w);
-  eq('arroz vira um produto só', w.products.filter(p => /arroz/i.test(p.name)).map(p => [p.name, p.perBasket]), [['Arroz', 12]]);
-  eq('estoque somado não muda', E.round2(Object.keys(E.derive(w).stock).filter(id => /arroz/i.test(E.byId(w.products, id).name)).reduce((a, id) => a + E.derive(w).stock[id], 0)), tot0);
-  eq('observação do cliente traz a marca da última compra', [w.customers[0].note, w.customers[1].note, w.customers[2].note], ['Entrega à tarde | Prefere: Arroz parboilizado (PB)', 'Prefere: Arroz branco', '']);
+  eq('café vira um produto só', w.products.filter(p => /caf[eé]/i.test(p.name)).map(p => [p.name, p.perBasket]), [['Café', 2]]);
+  eq('estoque somado não muda', E.round2(Object.keys(E.derive(w).stock).filter(id => /caf[eé]/i.test(E.byId(w.products, id).name)).reduce((a, id) => a + E.derive(w).stock[id], 0)), tot0);
+  eq('observação do cliente traz a marca da última compra', [w.customers[0].note, w.customers[1].note, w.customers[2].note], ['Entrega à tarde | Prefere: Café Santa Clara', 'Prefere: Café Pilão', '']);
   eq('vendas passam a apontar o produto único', w.sales.every(s => Object.keys(s.items).every(id => !!E.byId(w.products, id))), true);
   eq('segunda aplicação não muda nada', [E.recomposePlan(E.migrate(JSON.parse(JSON.stringify(w)))).sets.length, E.setPrefNote(w.customers[0].note, ['Arroz branco'])], [0, 'Entrega à tarde | Prefere: Arroz branco']);
 }
@@ -809,3 +809,27 @@ eq('migração idempotente', JSON.stringify(E.migrate(JSON.parse(JSON.stringify(
 eq('migração preserva campos desconhecidos (versão mais nova do app)', E.migrate({ v: 1, state: { futuro: [{ a: 1 }] } }).futuro, [{ a: 1 }]);
 console.log(fails ? '\n' + fails + ' FALHA(S)' : '\nTODOS OS TESTES PASSARAM');
 process.exit(fails ? 1 : 0);
+
+function eq2(c, l) { eq(l, !!c, true); }
+/* ---------- arroz: nunca unifica; restauração ---------- */
+(function () {
+  var s = E.newState(), c = { id: 'cx', name: 'X', phone: '', address: '', note: '' }; s.customers.push(c);
+  s.purchases.push({ id: 'pu1', date: '2026-11-01', supplierId: '', items: [{ pid: 'p_arroz_pb', qty: 30, cost: 100 }, { pid: 'p_arroz_br', qty: 30, cost: 90 }], total: 190, paid: 190 });
+  s.sales.push({ id: 'sv1', customerId: 'cx', date: '2026-11-05', qty: 1, items: { p_arroz_br: 6, p_arroz_pb: 6 }, total: 340, parcels: [{ id: 'pa', amount: 340, due: '2026-11-05', received: 340, paid: true, kind: 'avista' }] });
+  var before = JSON.parse(JSON.stringify(s));
+  eq2(E.variantSets(s).every(function (x) { return x.group !== 'arroz'; }), 'arroz nunca entra na unificação');
+  // simula o estrago antigo: dois tipos viraram um item só
+  var bad = JSON.parse(JSON.stringify(s));
+  bad.products = bad.products.filter(function (p) { return p.id !== 'p_arroz_br'; });
+  var pb = bad.products.filter(function (p) { return p.id === 'p_arroz_pb'; })[0]; pb.name = 'Arroz'; delete pb.group;
+  bad.purchases[0].items[1].pid = 'p_arroz_pb'; bad.sales[0].items = { p_arroz_pb: 12 };
+  bad = E.migrate({ v: 1, state: bad });
+  eq2(E.riceBroken(bad), 'arroz quebrado é detectado');
+  var b2 = JSON.parse(JSON.stringify(bad)), r1 = E.restoreRice(b2, null);
+  eq2(r1.done && !E.riceBroken(b2) && b2.products.filter(function (p) { return p.group === 'arroz'; }).length === 2, 'restauração simples recria os dois tipos');
+  var r2 = E.restoreRice(bad, E.migrate({ v: 1, state: before }));
+  eq2(r2.mode === 'backup' && !E.riceBroken(bad), 'restauração com cópia');
+  eq2(bad.sales[0].items.p_arroz_br === 6 && bad.sales[0].items.p_arroz_pb === 6, 'venda volta a ter 6 kg de cada tipo');
+  eq2(bad.purchases[0].items[1].pid === 'p_arroz_br', 'compra do arroz branco volta ao tipo certo');
+  eq2(!E.restoreRice(bad, null).done, 'não mexe quando o arroz está certo');
+})();

@@ -1560,6 +1560,7 @@ button.cf-row.link .chev { color: var(--muted); font-style: normal; font-size: 1
   function variantSets(state) {
     var used = {}, sets = [];
     STANDARD.forEach(function (it, i) {
+      if (it.group === 'arroz') return; // arroz é sempre escolha obrigatória entre branco e parboilizado: nunca se unifica
       var list = (state.products || []).filter(function (p) {
         if (used[p.id] || p.inactive) return false;
         return it.group ? p.group === it.group : (!p.group && it.re.test(p.name));
@@ -1663,6 +1664,43 @@ button.cf-row.link .chev { color: var(--muted); font-style: normal; font-size: 1
     });
     applyStandard(state, planStandard(state));
     return res;
+  }
+
+  /* ---------- arroz: ou é branco, ou é parboilizado (nunca um item só) ---------- */
+  function riceBroken(state) {
+    return (state.products || []).filter(function (p) { return p.group === 'arroz' && !p.inactive; }).length < 2;
+  }
+  /* recria os dois tipos de arroz. Com a cópia anterior à unificação (old), devolve também o que cada compra, venda e contagem levou de cada tipo */
+  function restoreRice(state, old) {
+    if (!riceBroken(state)) return { done: false };
+    var ids = ['p_arroz_pb', 'p_arroz_br'], oldRice = [];
+    if (old && old.products) oldRice = old.products.filter(function (p) { return p.group === 'arroz' || /arroz/i.test(p.name); });
+    var mode = oldRice.length > 1 ? 'backup' : 'basic';
+    var defs = defaultProducts().filter(function (p) { return p.group === 'arroz'; });
+    var want = mode === 'backup' ? oldRice : defs;
+    var surv = (state.products || []).filter(function (p) { return p.group === 'arroz' || /^arroz\b/i.test(p.name); })[0];
+    var survUsed = false;
+    want.forEach(function (w) {
+      var fresh = normProduct(Object.assign({}, w, { inactive: false, deleted: false, group: 'arroz' }));
+      var cur = byId(state.products, w.id);
+      if (!cur && !survUsed && mode === 'basic' && surv && ids.indexOf(surv.id) < 0) { cur = surv; fresh.id = surv.id; }
+      if (cur) { Object.keys(fresh).forEach(function (k) { cur[k] = fresh[k]; }); if (surv && cur.id === surv.id) survUsed = true; }
+      else state.products.push(fresh);
+    });
+    var rid = oldRice.map(function (p) { return p.id; });
+    if (mode === 'backup') {
+      var oldBy = function (arr, id) { return (arr || []).filter(function (x) { return x.id === id; })[0]; };
+      (state.sales || []).forEach(function (s2) { var o = oldBy(old.sales, s2.id); if (!o || !o.items) return; s2.items = s2.items || {}; rid.forEach(function (id) { if (o.items[id] != null) s2.items[id] = o.items[id]; else delete s2.items[id]; }); });
+      (state.customers || []).forEach(function (c) { var o = oldBy(old.customers, c.id); if (c.brands) rid.forEach(function (id) { delete c.brands[id]; }); if (!o || !o.mods) return; c.mods = c.mods || {}; rid.forEach(function (id) { if (o.mods[id] != null) c.mods[id] = o.mods[id]; else delete c.mods[id]; }); });
+      (state.counts || []).forEach(function (c) { var o = oldBy(old.counts, c.id); if (!o || !o.qty) return; rid.forEach(function (id) { if (o.qty[id] != null) c.qty[id] = o.qty[id]; else delete c.qty[id]; }); });
+      (state.purchases || []).forEach(function (pu) { var o = oldBy(old.purchases, pu.id); if (!o || !o.items || o.items.length !== (pu.items || []).length) return; pu.items.forEach(function (it, i) { if (rid.indexOf(o.items[i].pid) >= 0) it.pid = o.items[i].pid; }); });
+      (state.adjustments || []).forEach(function (a) { var o = oldBy(old.adjustments, a.id); if (o && rid.indexOf(o.pid) >= 0) a.pid = o.pid; });
+      (state.quotes || []).forEach(function (q) { var o = oldBy(old.quotes, q.id); if (o && rid.indexOf(o.pid) >= 0) q.pid = o.pid; });
+    } else {
+      (state.customers || []).forEach(function (c) { if (c.brands) ids.forEach(function (id) { delete c.brands[id]; }); });
+    }
+    state.settings.riceKg = state.settings.riceKg > 0 ? state.settings.riceKg : 12;
+    return { done: true, mode: mode };
   }
 
   /* última contagem de cada produto: { pid: { qty, at, c } } */
@@ -3108,7 +3146,7 @@ button.cf-row.link .chev { color: var(--muted); font-style: normal; font-size: 1
     derive: derive, statusOf: statusOf, dashboard: dashboard, periodRange: periodRange, variation: variation, monthAdd: monthAdd, unitCost: unitCost, priceHistory: priceHistory, priceBoard: priceBoard, knownPlaces: knownPlaces, normText: normText, defaultItems: defaultItems, basketCost: basketCost, setPayDate: setPayDate, planner: planner, planDefaults: planDefaults, PLAN_TERMS: PLAN_TERMS, setDue: setDue, swapAdvice: swapAdvice, receiptsMetrics: receiptsMetrics,
     replenish: replenish, lastSupplier: lastSupplier,
     recebido: recebido, aberto: aberto, isOpen: isOpen, isOverdue: isOverdue, allParcels: allParcels,
-    customerBalance: customerBalance, lateSummary: lateSummary, receiveForCustomer: receiveForCustomer, depositCash: depositCash, nextPayDay: nextPayDay, rescheduleToPayDay: rescheduleToPayDay, planCashFix: planCashFix, applyCashFix: applyCashFix, tidyOnce: tidyOnce, brandLabel: brandLabel, fixedProduct: fixedProduct, FIXED_GROUPS: FIXED_GROUPS, planReceive: planReceive, receiveOrder: receiveOrder,
+    customerBalance: customerBalance, riceBroken: riceBroken, restoreRice: restoreRice, lateSummary: lateSummary, receiveForCustomer: receiveForCustomer, depositCash: depositCash, nextPayDay: nextPayDay, rescheduleToPayDay: rescheduleToPayDay, planCashFix: planCashFix, applyCashFix: applyCashFix, tidyOnce: tidyOnce, brandLabel: brandLabel, fixedProduct: fixedProduct, FIXED_GROUPS: FIXED_GROUPS, planReceive: planReceive, receiveOrder: receiveOrder,
     receiveParcel: receiveParcel, billPaid: billPaid, billOpen: billOpen, billIsOpen: billIsOpen, payBill: payBill, payBillSplit: payBillSplit, undoBill: undoBill, billStatus: billStatus, payablesSummary: payablesSummary, cashflow: cashflow, cashLedger: cashLedger, cashByMethod: cashByMethod, setMethod: setMethod, ownerCapital: ownerCapital, expensesSummary: expensesSummary, EXPENSE_CATS: EXPENSE_CATS, purchaseTotal: purchaseTotal, shoppingPlan: shoppingPlan, paysOf: paysOf, splitPay: splitPay, methodName: methodName, METHODS: METHODS, undoParcel: undoParcel, parcelStatus: parcelStatus, buildParcels: buildParcels,
     isRice: isRice, GROUPS: GROUPS, groupMembers: groupMembers, groupReq: groupReq, groupKeys: groupKeys, groupTotal: groupTotal, groupUnit: groupUnit, detectGroup: detectGroup, setGroupMode: setGroupMode, buildSaleItems: buildSaleItems, diffMods: diffMods, checkSale: checkSale, makeSale: makeSale,
     saleTotal: saleTotal, saleProfit: saleProfit, cash: cash, monthlyFlow: monthlyFlow, nextParcels: nextParcels,
@@ -6194,7 +6232,7 @@ button.cf-row.link .chev { color: var(--muted); font-style: normal; font-size: 1
     var cv = ui.cfgv || 'empresa', h = subSegHTML('config', 'Configurações', 'cfg-view');
     if (cv === 'conta') h += '<section class="card" id="syncCard">' + syncInnerHTML() + '</section>';
     else if (cv === 'empresa') h += empresaHTML();
-    else if (cv === 'padroes') h += '<section class="card"><h2>Padrões do negócio</h2><p class="sub"><small>Valores usados como ponto de partida nas vendas, no estoque e nos custos. Dá para mudar em cada venda ou compra.</small></p><form id="setForm" novalidate><h3 style="margin-bottom:8px">Vendas</h3>' +
+    else if (cv === 'padroes') h += riceFixHTML() + '<section class="card"><h2>Padrões do negócio</h2><p class="sub"><small>Valores usados como ponto de partida nas vendas, no estoque e nos custos. Dá para mudar em cada venda ou compra.</small></p><form id="setForm" novalidate><h3 style="margin-bottom:8px">Vendas</h3>' +
       '<div class="row"><div class="field"><label for="st-price">Preço da cesta (R$)</label><input id="st-price" type="text" inputmode="decimal" value="' + fin(st.price) + '"></div>' +
       '<div class="field"><label for="st-term">Prazo padrão</label><select id="st-term">' + [['30-60', '30 e 60 dias'], ['avista', 'À vista'], ['30', '30 dias'], ['fiado', 'Fiado']].map(function (o) { return '<option value="' + o[0] + '"' + (st.term === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select></div></div>' +
       '<h3 style="margin:14px 0 8px">Estoque</h3><div class="row three"><div class="field"><label for="st-target">Meta de estoque (cestas)</label><input id="st-target" type="text" inputmode="decimal" value="' + fin(st.target) + '"></div>' +
@@ -6376,8 +6414,23 @@ button.cf-row.link .chev { color: var(--muted); font-style: normal; font-size: 1
     var bits = []; if (r.retired) bits.push(r.retired + ' ' + plural(r.retired, 'item inativado', 'itens inativados')); if (r.merged) bits.push(r.merged + ' ' + plural(r.merged, 'item unificado', 'itens unificados'));
     toast('Itens organizados' + (bits.length ? ': ' + bits.join(' · ') : '') + '. Para desfazer: Configurações › Padrões.');
   }
+  /* arroz tem que ser sempre "branco ou parboilizado": se uma unificação antiga juntou os dois, volta ao normal (usa a cópia de antes da unificação, se este aparelho a tem) */
+  function riceRepair() {
+    if (!E.riceBroken(S)) return;
+    var ss = window.Sync && window.Sync.status(); if (!(ss && ss.signedIn) && !ui.guest) return;
+    var old = null; try { var sv = localStorage.getItem(PRE_KEY); old = sv ? E.migrate(JSON.parse(sv)) : null; } catch (e) { old = null; }
+    if (!old || !old.products || old.products.filter(function (p) { return p.group === 'arroz' || /arroz/i.test(p.name); }).length < 2) return;
+    var r = E.restoreRice(S, old); if (!r.done) return;
+    ui.sale = null; save(); toast('Arroz voltou a ter os dois tipos: branco e parboilizado.');
+  }
+  function riceFixHTML() {
+    if (!E.riceBroken(S)) return '';
+    return '<section class="card"><h2>Arroz</h2><p class="sub"><small>O arroz está como um item só. Ele deve ser sempre <b>branco ou parboilizado</b>. Ao corrigir, os dois tipos voltam; o estoque que já está lançado fica no tipo atual, e você acerta com uma contagem em Estoque.</small></p>' +
+      '<div class="actions"><button type="button" class="btn" data-act="rice-fix">Voltar a separar branco e parboilizado</button></div></section>';
+  }
   function render() {
     tidyOnce();
+    riceRepair();
     syncPayNav();
     var d = E.derive(S), h;
     document.body.dataset.tab = ui.tab;
@@ -6684,6 +6737,7 @@ button.cf-row.link .chev { color: var(--muted); font-style: normal; font-size: 1
       try { localStorage.setItem(PRE_KEY, JSON.stringify({ v: 1, state: S })); } catch (e) { toast('Sem espaço para a cópia de segurança. Nada foi alterado.'); return render(); }
       var rr = E.applyRecompose(S); ui.sale = null; toast(rr.merged + ' ' + plural(rr.merged, 'item unificado', 'itens unificados') + ' · ' + rr.customers + ' ' + plural(rr.customers, 'cliente anotado', 'clientes anotados') + '.'); return commit();
     }
+    if (act === 'rice-fix') { var rf = E.restoreRice(S, null); if (rf.done) { ui.sale = null; toast('Arroz separado em branco e parboilizado.'); commit(); } return; }
     if (act === 'recompose-undo') {
       var sv = null; try { sv = localStorage.getItem(PRE_KEY); } catch (e) { /* ignore */ }
       if (!sv) return; S = E.migrate(JSON.parse(sv)); try { localStorage.removeItem(PRE_KEY); } catch (e) { /* ignore */ } ui.sale = null; toast('Unificação desfeita.'); return commit();
@@ -6978,7 +7032,7 @@ button.cf-row.link .chev { color: var(--muted); font-style: normal; font-size: 1
 })();
 
 </script>
-<script>window.__BUILD_ID__ = 'a43a297e2d';</script>
+<script>window.__BUILD_ID__ = 'a50b9aef47';</script>
 <script>
 if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {
   window.addEventListener('load', function () { navigator.serviceWorker.register('./sw.js').catch(function () {}); });
