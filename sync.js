@@ -134,6 +134,8 @@
     return { sales: n(s.sales), purchases: n(s.purchases), customers: n(s.customers), updated: updated || null };
   }
 
+  /* aparelho sem nenhum cliente, venda ou compra: nunca pode apagar uma nuvem que tem dados */
+  function hollow(env) { var m = summary(env); return !(m.sales || m.purchases || m.customers); }
   function run() {
     return token().then(function (tk) {
       var path = TABLE + '?select=state,rev,updated_at&user_id=eq.' + encodeURIComponent(session.user.id);
@@ -147,6 +149,11 @@
   function decide(tk, row) {
     if (!row) return insertRow(tk);
     if (!validEnvelope(row.state)) { var e = new Error('formato'); e.format = true; throw e; }
+    if (meta.dirty && hollow(envelope(cfg.getState())) && !hollow(row.state)) {
+      // proteção: um aparelho vazio (instalação nova) jamais substitui a nuvem; traz a nuvem e guarda o que havia aqui
+      lsSet(K_BKP, { when: new Date().toISOString(), from: 'este aparelho', data: envelope(clone(cfg.getState())) });
+      applyRemote(row, false); return done();
+    }
     if (row.rev === meta.rev) return meta.dirty ? patchRow(tk) : done();
     if (!meta.dirty) { applyRemote(row); return done(); }
     // a nuvem é a fonte dos dados: quando as duas pontas mudaram, vale a nuvem e o que estava só neste aparelho fica guardado como cópia
@@ -256,6 +263,7 @@
           conflictRow = null; applyRemote(row); setStatus('ok'); return 'cloud';
         }
         if (row) lsSet(K_BKP, { when: new Date().toISOString(), from: 'nuvem', data: row.state });
+        if (row && validEnvelope(row.state) && !hollow(row.state) && hollow(envelope(cfg.getState()))) throw new Error('Este aparelho está vazio e a nuvem tem dados. Nada foi enviado.');
         conflictRow = null; meta.rev = row ? row.rev : 0; meta.dirty = true; meta.seq++; saveMeta();
         setStatus('pending'); return sync().then(function () { return 'local'; });
       });
@@ -268,6 +276,7 @@
       lsSet(K_BKP, { when: new Date().toISOString(), from: 'este aparelho', data: envelope(clone(cfg.getState())) });
       applyRemote(row); setStatus('ok'); return Promise.resolve();
     }
+    if (validEnvelope(row.state) && !hollow(row.state) && hollow(envelope(cfg.getState()))) { conflictRow = row; return Promise.reject(new Error('Este aparelho está vazio e a nuvem tem dados. Nada foi enviado.')); }
     lsSet(K_BKP, { when: new Date().toISOString(), from: 'nuvem', data: row.state });
     meta.rev = row.rev; meta.dirty = true; meta.seq++; saveMeta();
     setStatus('pending'); return sync();
