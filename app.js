@@ -2310,9 +2310,10 @@
         g.items.map(function (r) {
           var how = r.packs ? r.packs + ' × ' + (r.packLabel || 'embalagem') + ' (' + fin(r.qty) + ' ' + r.unit + ')' : fin(r.qty) + ' ' + r.unit;
           var each = r.unitCost == null ? 'sem compra anterior' : fin(r.qty) + ' ' + r.unit + ' × ' + E.money(r.unitCost);
+          if (r.costFrom) each += ' · último preço pago em ' + r.costFrom;
           return '<div class="rrow' + (off[r.pid] ? ' off' : '') + '">' + (kind ? '<input type="checkbox" class="rck" data-roff="' + kind + '" data-pid="' + r.pid + '" aria-label="Comprar ' + esc(r.name) + '"' + (off[r.pid] ? '' : ' checked') + '>' : '') +
             '<div class="rn"><b>' + esc(r.name) + '</b><small>Falta ' + fin(r.falta) + ' ' + r.unit + ' · comprar ' + how + '</small></div>' +
-            '<div class="rp"><b>' + (r.unitCost == null ? '—' : E.money(r.cost)) + '</b><small>' + each + '</small>' + (r.unitCost == null && /arroz/i.test(r.name) ? '<button type="button" class="btn small ghost" data-act="rice-hist">Conferir compras do arroz</button>' : '') + '</div></div>';
+            '<div class="rp"><b>' + (r.unitCost == null ? '—' : E.money(r.cost)) + '</b><small>' + each + '</small>' + ((r.unitCost == null || r.costFrom) && /arroz/i.test(r.name) ? '<button type="button" class="btn small ghost" data-act="rice-hist">Conferir compras do arroz</button>' : '') + '</div></div>';
         }).join('') + (kind ? '<div class="rfoot"><button type="button" class="btn small ghost" data-act="copy-sup" data-kind="' + kind + '" data-sup="' + esc(g.supplierId || '') + '">Copiar lista para ' + esc(g.name === 'Sem fornecedor definido' ? 'enviar' : g.name) + '</button></div>' : '') + '</div>';
     }).join('');
     h += '<div class="rtotal"><span>Custo estimado</span><b>' + E.money(kept.total) + '</b></div>';

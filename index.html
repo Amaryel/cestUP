@@ -1932,6 +1932,19 @@ button.cf-row.link .chev { color: var(--muted); font-style: normal; font-size: 1
     return best ? best.supplierId : '';
   }
 
+  /* tipo sem compra própria (ex.: arroz parboilizado): usa a última compra de outro tipo do mesmo item e avisa de onde veio */
+  function groupCostFallback(state, p, cs) {
+    if (!p.group) return null;
+    var best = null;
+    groupMembers(state, p.group).forEach(function (m) {
+      if (m.id === p.id) return;
+      var uc = unitCost(cs || state, m.id); if (uc == null) return;
+      var last = null;
+      (state.purchases || []).forEach(function (pu, idx) { if ((pu.items || []).some(function (it) { return it.pid === m.id; }) && (!last || pu.date > last.date || (pu.date === last.date && idx > last.idx))) last = { date: pu.date, idx: idx }; });
+      if (last && (!best || last.date > best.date || (last.date === best.date && last.idx > best.idx))) best = { date: last.date, idx: last.idx, uc: uc, from: m.name, sup: lastSupplier(state, m.id) };
+    });
+    return best;
+  }
   function wholeUp(x) { return x > EPS ? Math.ceil(x - EPS) : 0; }
   function replenish(state, T, d, opts) {
     d = d || derive(state);
@@ -1966,6 +1979,10 @@ button.cf-row.link .chev { color: var(--muted); font-style: normal; font-size: 1
         row.qty = r3(f);
         row.supplierId = lastSupplier(state, p.id);
         row.unitCost = unitCost(cs, p.id);
+        if (row.unitCost == null) {
+          var gf = groupCostFallback(state, p, cs);
+          if (gf) { row.unitCost = gf.uc; row.costFrom = gf.from; if (!row.supplierId) row.supplierId = gf.sup; }
+        }
         row.cost = round2(row.qty * (row.unitCost || 0));
       }
       rows.push(row);
@@ -5798,9 +5815,10 @@ button.cf-row.link .chev { color: var(--muted); font-style: normal; font-size: 1
         g.items.map(function (r) {
           var how = r.packs ? r.packs + ' × ' + (r.packLabel || 'embalagem') + ' (' + fin(r.qty) + ' ' + r.unit + ')' : fin(r.qty) + ' ' + r.unit;
           var each = r.unitCost == null ? 'sem compra anterior' : fin(r.qty) + ' ' + r.unit + ' × ' + E.money(r.unitCost);
+          if (r.costFrom) each += ' · último preço pago em ' + r.costFrom;
           return '<div class="rrow' + (off[r.pid] ? ' off' : '') + '">' + (kind ? '<input type="checkbox" class="rck" data-roff="' + kind + '" data-pid="' + r.pid + '" aria-label="Comprar ' + esc(r.name) + '"' + (off[r.pid] ? '' : ' checked') + '>' : '') +
             '<div class="rn"><b>' + esc(r.name) + '</b><small>Falta ' + fin(r.falta) + ' ' + r.unit + ' · comprar ' + how + '</small></div>' +
-            '<div class="rp"><b>' + (r.unitCost == null ? '—' : E.money(r.cost)) + '</b><small>' + each + '</small>' + (r.unitCost == null && /arroz/i.test(r.name) ? '<button type="button" class="btn small ghost" data-act="rice-hist">Conferir compras do arroz</button>' : '') + '</div></div>';
+            '<div class="rp"><b>' + (r.unitCost == null ? '—' : E.money(r.cost)) + '</b><small>' + each + '</small>' + ((r.unitCost == null || r.costFrom) && /arroz/i.test(r.name) ? '<button type="button" class="btn small ghost" data-act="rice-hist">Conferir compras do arroz</button>' : '') + '</div></div>';
         }).join('') + (kind ? '<div class="rfoot"><button type="button" class="btn small ghost" data-act="copy-sup" data-kind="' + kind + '" data-sup="' + esc(g.supplierId || '') + '">Copiar lista para ' + esc(g.name === 'Sem fornecedor definido' ? 'enviar' : g.name) + '</button></div>' : '') + '</div>';
     }).join('');
     h += '<div class="rtotal"><span>Custo estimado</span><b>' + E.money(kept.total) + '</b></div>';
@@ -7081,7 +7099,7 @@ button.cf-row.link .chev { color: var(--muted); font-style: normal; font-size: 1
 })();
 
 </script>
-<script>window.__BUILD_ID__ = 'd583c37b72';</script>
+<script>window.__BUILD_ID__ = '4ec4701a7a';</script>
 <script>
 if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {
   window.addEventListener('load', function () { navigator.serviceWorker.register('./sw.js').catch(function () {}); });
